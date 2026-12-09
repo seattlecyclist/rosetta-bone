@@ -1427,6 +1427,8 @@ about the following stimulus" instruction: iter 200 4.36 → 4.72, iter
 
 ### Artifacts
 
+- Full record, committed: [`docs/evals/2026-12-09-v11-checkpoints-and-baselines/`](evals/2026-12-09-v11-checkpoints-and-baselines/README.md)
+  (exact model ids, settings, raw stories, every judge verdict)
 - Stories: `data/sweeps/v11-2026-12-09/*.jsonl`; superseded runs in
   `old-prompt/` and `truncated/` beside them
 - Scores: `data/judge/scores-c1e6b0dd4e.json` (and `.md`)
