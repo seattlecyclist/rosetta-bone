@@ -342,3 +342,65 @@ def test_reuses_dataset_when_already_uploaded(
 
     # We did not upload the dataset (it was already there).
     assert not any(c.startswith("upload datasets/") for c in storage.calls)
+
+
+def _nf_cfg(remote_cfg: RemoteTrain) -> RemoteTrain:
+    from dataclasses import replace
+
+    from rosetta_bone.common.config import NorthflankTrain
+    return replace(
+        remote_cfg, backend="northflank",
+        northflank=NorthflankTrain(project_id="rb-proj", gpu_type="h100-80"),
+    )
+
+
+def test_northflank_backend_reports_its_gpu_and_backend(tmp_path, remote_cfg, datasets):
+    train, valid = datasets
+    cfg = _nf_cfg(remote_cfg)
+    storage = FakeStorage()
+    from rosetta_bone.storyteller.train.remote.keys import adapter_key, adapter_prefix
+    from rosetta_bone.storyteller.train.remote.orchestrator import _sha1
+    key = adapter_key(
+        train_sha1=_sha1(train), valid_sha1=_sha1(valid),
+        base_model=cfg.base_model, hyperparams=HP,
+    )
+    storage.seed_adapter(adapter_prefix(key) + "/peft", _make_peft_dir(tmp_path))
+    seen: set[str] = set()
+    real_exists = storage.exists
+
+    def first_false(prefix: str) -> bool:
+        if prefix.startswith("adapters/") and prefix not in seen:
+            seen.add(prefix)
+            return False
+        return real_exists(prefix)
+
+    storage.exists = first_false  # type: ignore[method-assign]
+    launcher = FakeRunPod()
+    result = remote_train(
+        remote_cfg=cfg, train_path=train, valid_path=valid,
+        adapter_dir=tmp_path / "out", hyperparams=HP,
+        storage=storage, runpod_client=launcher,
+    )
+    assert result.backend == "northflank"
+    assert result.gpu_type == "h100-80"
+    assert launcher.launched[0]["gpu_type"] == "h100-80"
+
+
+def test_backend_argument_overrides_config(tmp_path, remote_cfg, datasets):
+    train, valid = datasets
+    with pytest.raises(ValueError, match="northflank"):
+        remote_train(
+            remote_cfg=remote_cfg, train_path=train, valid_path=valid,
+            adapter_dir=tmp_path / "out", hyperparams=HP,
+            storage=FakeStorage(), runpod_client=FakeRunPod(), backend="northflank",
+        )
+
+
+def test_unknown_backend_is_rejected(tmp_path, remote_cfg, datasets):
+    train, valid = datasets
+    with pytest.raises(ValueError, match="unknown remote backend"):
+        remote_train(
+            remote_cfg=remote_cfg, train_path=train, valid_path=valid,
+            adapter_dir=tmp_path / "out", hyperparams=HP,
+            storage=FakeStorage(), runpod_client=FakeRunPod(), backend="lambda",
+        )

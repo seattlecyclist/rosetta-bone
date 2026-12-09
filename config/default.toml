@@ -46,6 +46,20 @@ gpu_type = "NVIDIA GeForce RTX 4090"
 bucket = "rosetta-bone"
 endpoint_url = "https://<r2-account>.r2.cloudflarestorage.com"
 pod_timeout_seconds = 1800
+# Which cloud runs the trainer: "northflank" (default) or "runpod".
+# Override per run with `train --remote --backend runpod`.
+backend = "northflank"
+
+[train.remote.northflank]
+# Fill in project_id from the Northflank dashboard (personal account).
+# gpu_type ids: a100-40, a100-80, h100-80, l4-24, rtx_pro_6000-96.
+# The plan id (nf-gpu-<type>-<count>g) is derived unless deployment_plan is set.
+# credentials: id of saved GHCR credentials, only if the image is private.
+project_id = "<northflank-project-id>"
+gpu_type = "a100-80"
+gpu_count = 1
+job_id = "rb-trainer"
+ephemeral_storage_mb = 61440
 
 [infer]
 temperature = 0.85

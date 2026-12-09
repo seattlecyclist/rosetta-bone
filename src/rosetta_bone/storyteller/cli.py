@@ -363,8 +363,14 @@ def train_cmd(
     ),
     remote: bool = typer.Option(
         False, "--remote/--local",
-        help="Run training on RunPod (--remote) or locally via mlx-lm (--local, default). "
-             "Remote requires [train.remote] config + RUNPOD_API_KEY + R2_* env vars.",
+        help="Run training in the cloud (--remote) or locally via mlx-lm (--local, default). "
+             "Remote requires a train.remote config section + R2_* and HF_TOKEN env vars, plus "
+             "RUNPOD_API_KEY or NORTHFLANK_API_TOKEN for the chosen backend.",
+    ),
+    backend: str | None = typer.Option(
+        None, "--backend",
+        help="Remote backend: runpod or northflank (implies --remote). "
+             "Defaults to the backend key under train.remote in the config.",
     ),
     config_path: Path = typer.Option(Path("config/default.toml"), "--config"),
 ) -> None:
@@ -417,13 +423,15 @@ def train_cmd(
     remote_info: dict | None = None
     started = time.monotonic()
     mismatches: list[str]
+    if backend is not None:
+        remote = True  # naming a backend means "train remotely"
     if remote:
         if cfg.train.remote is None:
             typer.echo("No [train.remote] section in config; cannot use --remote.", err=True)
             raise typer.Exit(code=2)
         if lora_settings.mask_prompt:
             typer.echo(
-                "train.mask_prompt is true, but the RunPod trainer always trains on "
+                "train.mask_prompt is true, but the remote trainer always trains on "
                 "the whole conversation; set it false or train locally.", err=True,
             )
             raise typer.Exit(code=2)
@@ -443,8 +451,10 @@ def train_cmd(
             remote_cfg=cfg.train.remote,
             train_path=train_path, valid_path=valid_path,
             adapter_dir=versioned_dir, hyperparams=hyperparams,
+            backend=backend,
         )
         remote_info = {
+            "backend": result.backend,
             "key": result.adapter_key,
             "pod_id": result.pod_id,
             "gpu_type": result.gpu_type,

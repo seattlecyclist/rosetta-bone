@@ -32,6 +32,25 @@ class Sft:
 
 
 @dataclass(frozen=True)
+class NorthflankTrain:
+    """`[train.remote.northflank]`: where the trainer runs on Northflank.
+
+    `gpu_type` uses Northflank's ids (a100-40, a100-80, h100-80, l4-24,
+    rtx_pro_6000-96, ...); the deployment plan is derived from it unless
+    `deployment_plan` is set. `credentials` is the id of saved registry
+    credentials, needed only if the trainer image is private.
+    """
+
+    project_id: str
+    gpu_type: str = "a100-80"
+    gpu_count: int = 1
+    job_id: str = "rb-trainer"
+    deployment_plan: str | None = None
+    credentials: str | None = None
+    ephemeral_storage_mb: int = 61440
+
+
+@dataclass(frozen=True)
 class RemoteTrain:
     base_model: str
     image: str
@@ -39,6 +58,8 @@ class RemoteTrain:
     bucket: str
     endpoint_url: str
     pod_timeout_seconds: int
+    backend: str = "runpod"  # "runpod" or "northflank"
+    northflank: NorthflankTrain | None = None
 
 
 @dataclass(frozen=True)
@@ -88,7 +109,14 @@ def load_config(path: Path) -> Config:
     raw = tomllib.loads(path.read_text())
     train_raw = {**raw["train"]}
     remote_raw = train_raw.pop("remote", None)
-    remote = RemoteTrain(**remote_raw) if remote_raw else None
+    remote = None
+    if remote_raw:
+        remote_raw = {**remote_raw}
+        nf_raw = remote_raw.pop("northflank", None)
+        remote = RemoteTrain(
+            **remote_raw,
+            northflank=NorthflankTrain(**nf_raw) if nf_raw else None,
+        )
     return Config(
         paths=Paths(**{k: Path(v) for k, v in raw["paths"].items()}),
         retrieval=Retrieval(**raw["retrieval"]),

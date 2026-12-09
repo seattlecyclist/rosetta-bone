@@ -79,6 +79,64 @@ The same report is auto-printed at the end of every successful
 `train` run, so usually you don't need to invoke `train-inspect`
 manually — only when you want to revisit an old run.
 
+## Remote training on Northflank (default backend)
+
+`train --remote` runs on Northflank unless `train.remote.backend` says
+`runpod` or you pass `--backend runpod`. The trainer image, R2 bucket,
+HF token and the PEFT → mlx-lm conversion are shared with the RunPod
+path below; only the launcher differs. Northflank runs the image as a
+GPU **job** (`rb-trainer`, created on first use) and each training
+attempt is one **run** of it, billed per second.
+
+### One-time setup
+
+1. **Trainer image and R2 bucket and HF token:** steps 1, 2 and 4 of the
+   RunPod setup below. If the GHCR package stays private, add GHCR
+   credentials in Northflank (Team → Registries, a GitHub token with
+   `read:packages`) and put their id in
+   `train.remote.northflank.credentials`. Making the package public
+   avoids this.
+2. **Project.** Create a project in your *personal* Northflank account
+   in a region that offers the GPU you want, and put its id in
+   `train.remote.northflank.project_id`. GPU deployments need at least
+   $50 of account credit.
+3. **API token.** Use the personal account token (not the `frame` one).
+   On the Mac, for each shell that trains:
+
+   ```sh
+   export NORTHFLANK_API_TOKEN=$(northflank-personal-key)
+   ```
+
+   The token needs Jobs create, run, read and abort on that project.
+4. **GPU.** `gpu_type` is a Northflank id: `l4-24`, `a100-40`,
+   `a100-80` (default), `h100-80`, `rtx_pro_6000-96`. The plan id
+   (`nf-gpu-<type>-<count>g`) is derived from it; set `deployment_plan`
+   only to override. Prices on 2026-12-09: L4 $0.80/h, A100 80GB
+   $1.76/h, H100 $2.74/h.
+
+### First run
+
+```sh
+export NORTHFLANK_API_TOKEN=$(northflank-personal-key)
+uv run rosetta-storyteller train --remote --iters 50   # cheap smoke test
+uv run rosetta-storyteller train --remote --iters 1000
+```
+
+`metadata.json` records `remote.backend` and the run id as `pod_id`.
+
+### Operator answers (Northflank)
+
+**A run is stuck.** The orchestrator aborts the run on timeout or on
+Ctrl-C. The job also has `activeDeadlineSeconds` = `pod_timeout_seconds`,
+and the in-image watchdog stops training a minute earlier. To abort by
+hand: `northflank-api -p /v1/projects/<project>/jobs/rb-trainer/runs/<run> -X DELETE`.
+
+**Logs.** Northflank's dashboard shows the run's container logs; the
+in-image `train.log` is also copied back into the adapter dir.
+
+**No exit code.** Northflank reports SUCCESS or FAILED per run, not a
+container exit code, so a failed run is reported as exit code 1.
+
 ## Remote training (RunPod)
 
 ### One-time setup

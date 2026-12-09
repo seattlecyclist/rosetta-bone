@@ -162,7 +162,9 @@ def test_train_remote_sends_lora_settings_from_config(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "rosetta_bone.storyteller.sft.stats", fake_stats)
     sent = {}
 
-    def fake_remote_train(*, remote_cfg, train_path, valid_path, adapter_dir, hyperparams):
+    def fake_remote_train(
+        *, remote_cfg, train_path, valid_path, adapter_dir, hyperparams, backend=None,
+    ):
         sent.update(hyperparams)
         adapter_dir.mkdir(parents=True, exist_ok=True)
         # What peft_to_mlx writes for this adapter.
@@ -172,7 +174,8 @@ def test_train_remote_sends_lora_settings_from_config(tmp_path, monkeypatch):
                                 "keys": ["mlp.gate_proj", "self_attn.q_proj"]},
         }))
         return SimpleNamespace(adapter_key="k", pod_id="p", gpu_type="gpu", image="img",
-                               pod_seconds=1.0, short_circuit=False)
+                               pod_seconds=1.0, short_circuit=False,
+                               backend=backend or remote_cfg.backend)
 
     monkeypatch.setattr(orchestrator, "remote_train", fake_remote_train)
     r = runner.invoke(app, ["train", "--remote", "--config", str(_remote_cfg(tmp_path))])
@@ -191,3 +194,35 @@ def test_train_remote_refuses_mask_prompt(tmp_path):
     r = runner.invoke(app, ["train", "--remote", "--config", str(cfg)])
     assert r.exit_code == 2
     assert "mask_prompt" in r.output
+
+
+def test_train_backend_flag_implies_remote_and_passes_through(tmp_path, monkeypatch):
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    from rosetta_bone.storyteller.train.remote import orchestrator
+
+    fake_stats = ModuleType("rosetta_bone.storyteller.sft.stats")
+    fake_stats.count_corpus_tokens = lambda _p: {"assistant": 1, "user": 1}
+    monkeypatch.setitem(sys.modules, "rosetta_bone.storyteller.sft.stats", fake_stats)
+    seen = {}
+
+    def fake_remote_train(*, remote_cfg, adapter_dir, backend=None, **_kw):
+        seen["backend"] = backend
+        adapter_dir.mkdir(parents=True, exist_ok=True)
+        (adapter_dir / "adapter_config.json").write_text(json.dumps({
+            "fine_tune_type": "lora", "num_layers": 4,
+            "lora_parameters": {"rank": 4, "dropout": 0.05, "scale": 2.0,
+                                "keys": ["mlp.gate_proj", "self_attn.q_proj"]},
+        }))
+        return SimpleNamespace(adapter_key="k", pod_id="p", gpu_type="gpu", image="img",
+                               pod_seconds=1.0, short_circuit=False, backend=backend)
+
+    monkeypatch.setattr(orchestrator, "remote_train", fake_remote_train)
+    r = runner.invoke(
+        app, ["train", "--backend", "runpod", "--config", str(_remote_cfg(tmp_path))],
+    )
+    assert r.exit_code == 0, r.output
+    assert seen["backend"] == "runpod"
+    meta = json.loads((tmp_path / "adapters/t/latest/metadata.json").read_text())
+    assert meta["remote"]["backend"] == "runpod"
