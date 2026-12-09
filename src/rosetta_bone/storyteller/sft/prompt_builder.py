@@ -78,6 +78,16 @@ def format_instruction(stimulus: str, form: str = "diary") -> str:
     return f"Write {article} {label} from a dog's point of view about {scene}."
 
 
+# How Claude should use a <reality> block. The truth is for the reader to
+# infer; the dog never learns it, and the story never states it outright.
+REALITY_NOTE = (
+    "The <reality> block is what the human is truly doing. The dog does not "
+    "know it and gets it wrong. Build the story on the gap: let the reader "
+    "recognise the real activity from the dog's sensory details and the "
+    "fixation object, but never explain it in the dog's voice."
+)
+
+
 def build_system_block(
     chunks: dict[Pillar, Chunk],
     *,
@@ -111,6 +121,7 @@ def build_messages(
     form: str,
     variation: int,
     persona_module: str | None = None,
+    reality: str | None = None,
 ) -> list[dict[str, str]]:
     """Assemble the system+user messages for one Anthropic request.
 
@@ -118,13 +129,24 @@ def build_messages(
     behavioral/emotional slice that drove FAISS retrieval for this
     request. Both are surfaced to Claude so it can write a story that
     is recognizably *this* version of the scene (not just any version).
+
+    `reality` is an optional human-side truth block (see
+    sft/household.py:render_reality). It goes in the user block, never
+    the system block, so the cached system prefix stays byte-stable.
     """
     system = build_system_block(chunks, persona_module=persona_module)
+    reality_block = ""
+    if reality:
+        reality_block = (
+            f"<reality>\n{reality.strip()}\n</reality>\n"
+            f"{REALITY_NOTE}\n"
+        )
     user = (
         f'Stimulus: "{stimulus}".\n'
         f'Angle: "{angle}".\n'
         f"Form: {form}.\n"
         f"Variation index: {variation}.\n"
+        f"{reality_block}"
         f"Return JSON only."
     )
     return [

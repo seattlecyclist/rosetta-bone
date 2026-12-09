@@ -153,6 +153,12 @@ def sft_generate(
         Path("config/stimuli.yaml"), "--stimuli",
         help="Path to the stimuli YAML driving generation.",
     ),
+    household_path: Path | None = typer.Option(
+        None, "--household",
+        help="Household-events YAML (e.g. config/household_events.yaml). "
+             "When set, stimuli with related events get the human-side "
+             "truth in their request. Off by default.",
+    ),
     config_path: Path = typer.Option(Path("config/default.toml"), "--config"),
 ) -> None:
     import os
@@ -200,12 +206,21 @@ def sft_generate(
             science_modality=modality,
         )
 
+    reality_fn = None
+    if household_path is not None:
+        from rosetta_bone.storyteller.sft.household import (
+            load_household_events,
+            reality_selector,
+        )
+        reality_fn = reality_selector(load_household_events(household_path))
+
     plan = plan_batch(
         pairs,
         select_fn=selector,
         model=cfg.sft.model,
         phase=phase,
         persona_module=cfg.persona.module,
+        reality_fn=reality_fn,
     )
     api_key = os.environ["ANTHROPIC_API_KEY"]
     client = Anthropic(api_key=api_key)

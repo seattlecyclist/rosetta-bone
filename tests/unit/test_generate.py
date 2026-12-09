@@ -125,3 +125,19 @@ def test_submit_batch_writes_manifest_before_call(tmp_path: Path):
     submitted = next(r for r in rows if r["status"] == "submitted")
     assert submitted["phase"] == "pilot"
     assert submitted["n_requests"] == 1
+
+
+def test_plan_batch_reality_fn_reaches_user_block():
+    pairs = [
+        ("mailman", "dog barking", 0, "diary", None),
+        ("vet visit", "dog anxious", 0, "diary", None),
+    ]
+
+    def reality(stimulus, variation):
+        return "TRUTH" if stimulus == "mailman" else None
+
+    plan = plan_batch(pairs, select_fn=lambda q, m: _ok_chunks(),
+                      model="m", phase="pilot", reality_fn=reality)
+    users = [r.messages[1]["content"] for r in plan.requests]
+    assert "<reality>\nTRUTH\n</reality>" in users[0]
+    assert "<reality>" not in users[1]

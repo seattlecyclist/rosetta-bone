@@ -22,8 +22,12 @@
 #               stimuli.yaml that this event can sit behind, so
 #               wiring can attach the truth to an existing scene.
 #
-# Draft written 2026-12-09 for roadmap item rm-household. Mike edits;
-# wiring into generation follows the prompt-mismatch fix.
+# Draft written 2026-12-09 for roadmap item rm-household. Mike edits.
+#
+# Use: `rosetta-storyteller sft generate --household config/household_events.yaml`
+# adds a <reality> block to each request whose stimulus is listed in some
+# event's related_stimuli, rotating through related events by variation
+# index. Off by default, so earlier pilots reproduce unchanged.
 
 - id: packing-suitcase
   event: "the human packing a suitcase"

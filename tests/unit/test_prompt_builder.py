@@ -86,3 +86,29 @@ def test_build_messages_different_angles_produce_different_user_blocks():
 
 def test_min_chunk_chars_constant():
     assert MIN_CHUNK_CHARS >= 100
+
+
+def test_build_messages_without_reality_is_unchanged():
+    chunks = _ok_chunks()
+    msgs = build_messages(
+        chunks, stimulus="vet visit", angle="a", form="diary", variation=0,
+    )
+    assert "<reality>" not in msgs[1]["content"]
+    assert msgs[1]["content"].endswith("Variation index: 0.\nReturn JSON only.")
+
+
+def test_build_messages_reality_goes_in_user_block_only():
+    chunks = _ok_chunks()
+    plain = build_messages(
+        chunks, stimulus="s", angle="a", form="diary", variation=0,
+    )
+    with_reality = build_messages(
+        chunks, stimulus="s", angle="a", form="diary", variation=0,
+        reality="What the human is really doing: packing.",
+    )
+    # System prefix must stay byte-stable for prompt caching.
+    assert with_reality[0] == plain[0]
+    user = with_reality[1]["content"]
+    assert "<reality>\nWhat the human is really doing: packing.\n</reality>" in user
+    assert "never explain it in the dog's voice" in user
+    assert user.endswith("Return JSON only.")
