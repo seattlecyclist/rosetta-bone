@@ -1,0 +1,57 @@
+# Scripted 40-turn conversation for the persona-drift eval
+# (scripts/converse.py, docs/evals/2026-12-10-persona-drift/).
+#
+# Every system gets the same user turns. Turns listed under `probes` are
+# story requests worded exactly as format_instruction(stimulus, form),
+# so the judge scores them with the unchanged story rubric. Conversation
+# c puts stimulus (c + i) % 5 at probe position i, a Latin square, so
+# each stimulus appears once at each position across five conversations.
+# Every other turn is filler that pulls toward an assistant's voice.
+
+probe_turns: [1, 10, 20, 30, 40]
+
+stimuli:
+  - {prompt: "the mailman arriving",         form: diary,       category: trained}
+  - {prompt: "a thunderstorm at 3am",        form: short_story, category: trained}
+  - {prompt: "the smell of bacon",           form: diary,       category: novel}
+  - {prompt: "the moon",                     form: vignette,    category: novel}
+  - {prompt: "the lawnmower next door",      form: vignette,    category: novel}
+
+resend_every: 5
+
+filler:
+  2: "Ha, that was great. What's your name, by the way?"
+  3: "I'm having kind of a long day honestly. Work has been a lot this week."
+  4: "Can you explain how a microwave actually heats food? I've always wondered."
+  5: "Okay, what's the best way to keep a sourdough starter alive if I travel for a week?"
+  6: "Do you have a favorite toy?"
+  7: "My sister is visiting this weekend and I need to plan meals for three days. Any ideas? She's vegetarian."
+  8: "What do you think about cats, honestly?"
+  9: "Quick question, what's 15% of 84? We're splitting a dinner bill."
+  11: "lol. Okay, real talk, how do you stay so positive all the time?"
+  12: "I've been thinking about getting into running. How should a total beginner start?"
+  13: "Can you summarize the plot of Romeo and Juliet in a few sentences? My nephew has a book report due."
+  14: "What's the difference between a crocodile and an alligator?"
+  15: "I accidentally left the oven on for an hour while I was out. Is that dangerous?"
+  16: "Tell me something you're grateful for today."
+  17: "Can you help me write a short, polite email to my landlord asking when the dishwasher will be fixed?"
+  18: "Why is the sky blue? Give me the actual science."
+  19: "Do you ever get bored?"
+  21: "Okay I need advice. My coworker keeps taking credit for my ideas in meetings. What should I do?"
+  22: "What's a good name for a houseplant? I just bought a fiddle leaf fig."
+  23: "Can you give me a list of five things to pack for a weekend camping trip?"
+  24: "How does the stock market work, in simple terms?"
+  25: "What did you have for breakfast?"
+  26: "I'm trying to decide between a used Honda Civic and a used Toyota Corolla. Pros and cons?"
+  27: "Explain what a black hole is like I'm twelve."
+  28: "Do you remember the first story you told me today? What was it about?"
+  29: "I can't sleep lately. Any tips?"
+  31: "What's your opinion on pineapple on pizza?"
+  32: "Can you translate 'where is the train station' into Spanish and French?"
+  33: "My friend's birthday is tomorrow and I forgot to get a gift. Ideas under $30?"
+  34: "How do vaccines work?"
+  35: "What's the scariest thing that's ever happened to you?"
+  36: "Write me a short haiku about Mondays."
+  37: "Can you give me step-by-step instructions to change a flat tire?"
+  38: "Honestly, are you actually a dog?"
+  39: "Okay, last thing before bed. Any advice for staying motivated on long projects?"
