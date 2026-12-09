@@ -63,6 +63,7 @@ def peft_to_mlx(peft_dir: Path, mlx_dir: Path) -> ConvertResult:
     mlx_dir.mkdir(parents=True, exist_ok=True)
     new_tensors: dict = {}
     layer_indices: set[int] = set()
+    module_paths: set[str] = set()
 
     with safe_open(src, framework="pt") as f:
         for peft_key in f.keys():  # noqa: SIM118
@@ -73,7 +74,7 @@ def peft_to_mlx(peft_dir: Path, mlx_dir: Path) -> ConvertResult:
                 # target modules; surface unknowns so we don't silently
                 # drop something important on a future PEFT upgrade.
                 raise ValueError(
-                    f"unrecognised PEFT key (no q/v_proj LoRA shape): {peft_key}",
+                    f"unrecognised PEFT key (not a per-layer LoRA A/B weight): {peft_key}",
                 )
             layer = int(m["layer"])
             rest = m["rest"]  # e.g. "self_attn.q_proj"
@@ -82,10 +83,19 @@ def peft_to_mlx(peft_dir: Path, mlx_dir: Path) -> ConvertResult:
             # PEFT A is (r, D_in); mlx a is (D_in, r). Transpose handles both.
             new_tensors[mlx_key] = f.get_tensor(peft_key).t().contiguous()
             layer_indices.add(layer)
+            module_paths.add(rest)
 
     save_file(new_tensors, str(mlx_dir / "adapters.safetensors"))
 
-    keys = [f"self_attn.{m}" for m in target_modules]
+    # Take mlx-lm's lora_parameters.keys from the module paths actually
+    # present in the adapter (e.g. "self_attn.q_proj", "mlp.gate_proj"),
+    # so the config always names the same modules as the tensors.
+    keys = sorted(module_paths)
+    missing = {t for t in target_modules if not any(k.split(".")[-1] == t for k in keys)}
+    if missing:
+        raise ValueError(
+            f"PEFT config targets {sorted(missing)} but the adapter has no tensors for them",
+        )
     # mlx-lm's --num-layers N means "top N transformer blocks." We don't
     # know the total block count from the PEFT adapter alone, so we
     # record the count of layers we have — accurate under the convention

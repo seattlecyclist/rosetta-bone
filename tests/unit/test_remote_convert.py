@@ -28,8 +28,12 @@ class _MiniLlama(nn.Module):
             "layers": nn.ModuleList([
                 nn.ModuleDict({
                     "self_attn": nn.ModuleDict({
-                        "q_proj": nn.Linear(dim, dim, bias=False),
-                        "v_proj": nn.Linear(dim, dim, bias=False),
+                        name: nn.Linear(dim, dim, bias=False)
+                        for name in ("q_proj", "k_proj", "v_proj", "o_proj")
+                    }),
+                    "mlp": nn.ModuleDict({
+                        name: nn.Linear(dim, dim, bias=False)
+                        for name in ("gate_proj", "up_proj", "down_proj")
                     }),
                 })
                 for _ in range(n_layers)
@@ -40,11 +44,14 @@ class _MiniLlama(nn.Module):
         return x
 
 
-def _make_peft_adapter(tmp_path: Path, *, r: int = 4, alpha: int = 8) -> Path:
+def _make_peft_adapter(
+    tmp_path: Path, *, r: int = 4, alpha: int = 8,
+    target_modules: tuple[str, ...] = ("q_proj", "v_proj"),
+) -> Path:
     base = _MiniLlama(dim=8, n_layers=2)
     cfg = LoraConfig(
         r=r, lora_alpha=alpha,
-        target_modules=["q_proj", "v_proj"], bias="none",
+        target_modules=list(target_modules), bias="none",
     )
     m = get_peft_model(base, cfg)
     # Deterministic non-zero weights so the conversion is observable.
@@ -133,6 +140,27 @@ def test_adapter_config_schema_matches_mlx_lm(tmp_path):
     assert sorted(cfg["lora_parameters"]["keys"]) == [
         "self_attn.q_proj", "self_attn.v_proj",
     ]
+
+
+def test_config_keys_cover_mlp_projections(tmp_path):
+    # v1-v11 trained all seven Llama projections; gate/up/down live
+    # under mlp., not self_attn., and the config keys must say so.
+    all_seven = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
+    peft_dir = _make_peft_adapter(tmp_path, target_modules=all_seven)
+    mlx_dir = tmp_path / "mlx"
+    peft_to_mlx(peft_dir, mlx_dir)
+
+    cfg = json.loads((mlx_dir / "adapter_config.json").read_text())
+    assert cfg["lora_parameters"]["keys"] == [
+        "mlp.down_proj", "mlp.gate_proj", "mlp.up_proj",
+        "self_attn.k_proj", "self_attn.o_proj", "self_attn.q_proj", "self_attn.v_proj",
+    ]
+    sd = load_file(str(mlx_dir / "adapters.safetensors"))
+    assert "model.layers.1.mlp.gate_proj.lora_a" in sd
+    # Every configured key has tensors in every layer.
+    for key in cfg["lora_parameters"]["keys"]:
+        for layer in (0, 1):
+            assert f"model.layers.{layer}.{key}.lora_b" in sd
 
 
 def test_raises_on_unrecognised_peft_key(tmp_path):
