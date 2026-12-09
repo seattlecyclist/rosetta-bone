@@ -658,7 +658,20 @@ a past run: `uv run rosetta-storyteller train-inspect [--adapter X]`.
 See [docs/runbook.md](docs/runbook.md) for the report format and
 verdict heuristics.
 
-#### Training remotely on RunPod
+#### Training remotely (Northflank or RunPod)
+
+`train --remote` uses Northflank by default (a GPU job on your personal
+account, A100 80GB at $1.76/h, billed per second). Pass
+`--backend runpod` to use RunPod instead. Both share the same trainer
+image, R2 bucket and adapter conversion. Northflank setup:
+[docs/runbook.md](docs/runbook.md#remote-training-on-northflank-default-backend).
+
+```sh
+export NORTHFLANK_API_TOKEN=$(northflank-personal-key)
+uv run rosetta-storyteller train --remote --iters 1000
+```
+
+##### RunPod details
 
 Pass `--remote` to run the LoRA on an on-demand RunPod GPU (≈10 min
 on an RTX 4090, ≈$0.10/run) instead of the local M2 Max. Inference

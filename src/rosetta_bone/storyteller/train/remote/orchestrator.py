@@ -2,7 +2,7 @@
 
 Sequences the four stages:
     R1. upload dataset to R2 (idempotent — checks first)
-    R2. launch RunPod pod with env-supplied job spec
+    R2. launch the trainer on RunPod (a pod) or Northflank (a GPU job run)
     R3. pod runs train.py; we poll and stream logs back at the end
     R4. download PEFT adapter from R2; convert to mlx-lm format
 
@@ -69,6 +69,7 @@ class RemoteResult:
     image: str
     pod_seconds: float
     short_circuit: bool  # true if we skipped training because the adapter already existed
+    backend: str = "runpod"
 
 
 def _sha1(p: Path) -> str:
@@ -88,16 +89,40 @@ def remote_train(
     hyperparams: dict[str, Any],
     storage: StorageProtocol | None = None,
     runpod_client: RunPodProtocol | None = None,
+    backend: str | None = None,
 ) -> RemoteResult:
-    """Run one LoRA fine-tune on RunPod and land the converted adapter locally.
+    """Run one LoRA fine-tune remotely and land the converted adapter locally.
 
-    `storage` and `runpod_client` are injected for tests. In production
-    both default to instances configured from `remote_cfg` + env.
+    `backend` is "runpod" or "northflank" (default: `remote_cfg.backend`).
+    `storage` and `runpod_client` (any launcher with the RunPodProtocol
+    surface) are injected for tests. In production both default to
+    instances configured from `remote_cfg` + env.
     """
+    backend = (backend or remote_cfg.backend).lower()
+    if backend not in ("runpod", "northflank"):
+        raise ValueError(f"unknown remote backend {backend!r}; use runpod or northflank")
+    gpu_type = remote_cfg.gpu_type
+    if backend == "northflank":
+        if remote_cfg.northflank is None:
+            raise ValueError(
+                "backend 'northflank' needs a [train.remote.northflank] section "
+                "with at least project_id",
+            )
+        gpu_type = remote_cfg.northflank.gpu_type
     storage = storage or S3Storage.from_env(
         bucket=remote_cfg.bucket, endpoint_url=remote_cfg.endpoint_url,
     )
-    runpod_client = runpod_client or RunPodClient()
+    if runpod_client is None:
+        if backend == "northflank":
+            from rosetta_bone.storyteller.train.remote.northflank_client import (
+                NorthflankClient,
+            )
+            assert remote_cfg.northflank is not None
+            runpod_client = NorthflankClient(
+                remote_cfg.northflank, timeout_seconds=remote_cfg.pod_timeout_seconds,
+            )
+        else:
+            runpod_client = RunPodClient()
 
     train_sha = _sha1(train_path)
     valid_sha = _sha1(valid_path)
@@ -138,7 +163,7 @@ def remote_train(
         handle = runpod_client.launch_pod(
             name=f"rb-train-{key}",
             image=remote_cfg.image,
-            gpu_type=remote_cfg.gpu_type,
+            gpu_type=gpu_type,
             env=env,
         )
         started = time.monotonic()
@@ -156,7 +181,7 @@ def remote_train(
             raise RuntimeError(
                 f"remote training pod {pod_id} exited with code "
                 f"{status.exit_code} (status={status.status}). "
-                f"Check the pod's logs on RunPod.",
+                f"Check the run's logs on {backend}.",
             )
 
     # R4: pull the PEFT adapter and convert it to mlx-lm format in-place
@@ -183,10 +208,11 @@ def remote_train(
         train_sha1=train_sha,
         valid_sha1=valid_sha,
         pod_id=pod_id,
-        gpu_type=remote_cfg.gpu_type,
+        gpu_type=gpu_type,
         image=remote_cfg.image,
         pod_seconds=pod_seconds,
         short_circuit=short_circuit,
+        backend=backend,
     )
 
 
