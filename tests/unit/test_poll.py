@@ -33,6 +33,7 @@ def test_poll_downloads_ended_batch(tmp_path: Path):
             type="succeeded",
             message=MagicMock(
                 content=[MagicMock(text='{"instruction": "i", "story": "s"}')],
+                stop_reason="end_turn",
                 usage=MagicMock(input_tokens=1, output_tokens=2,
                                 cache_read_input_tokens=0,
                                 cache_creation_input_tokens=0),
@@ -59,3 +60,29 @@ def test_poll_keeps_in_progress(tmp_path: Path):
     )
     pending = poll_once(client=client, manifest_path=manifest, out_dir=tmp_path / "out")
     assert pending == [PENDING_BATCH("b1", "in_progress")]
+
+
+def test_poll_skips_thinking_blocks_and_records_stop_reason(tmp_path: Path):
+    from types import SimpleNamespace
+
+    manifest = tmp_path / "manifest.jsonl"
+    append(manifest, {"phase": "pilot", "model": "claude-sonnet-5-5", "n_requests": 1,
+                      "status": "submitted", "batch_id": "b1"})
+    client = MagicMock()
+    client.messages.batches.retrieve.return_value = MagicMock(processing_status="ended")
+    msg = SimpleNamespace(
+        content=[SimpleNamespace(type="thinking", thinking=""),
+                 SimpleNamespace(type="text", text='{"story": "s"}')],
+        stop_reason="max_tokens",
+        usage=SimpleNamespace(input_tokens=1, output_tokens=2,
+                              cache_read_input_tokens=0, cache_creation_input_tokens=0),
+    )
+    client.messages.batches.results.return_value = iter([
+        SimpleNamespace(custom_id="c", result=SimpleNamespace(type="succeeded", message=msg)),
+    ])
+    poll_once(client=client, manifest_path=manifest, out_dir=tmp_path / "batches")
+    rows = list(iter_jsonl(tmp_path / "batches" / "b1.jsonl"))
+    assert rows[0]["text"] == '{"story": "s"}'
+    assert rows[0]["stop_reason"] == "max_tokens"
+    last = list(iter_jsonl(manifest))[-1]
+    assert last["n_truncated"] == 1

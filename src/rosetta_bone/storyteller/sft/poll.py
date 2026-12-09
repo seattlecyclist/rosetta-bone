@@ -16,6 +16,15 @@ _log = get_logger(__name__)
 PENDING_BATCH = namedtuple("PENDING_BATCH", "batch_id status")
 
 
+def _answer_text(content: list[Any] | None) -> str:
+    """The reply text, skipping thinking blocks a newer teacher model emits."""
+    for block in content or []:
+        if getattr(block, "type", None) in ("thinking", "redacted_thinking"):
+            continue
+        return getattr(block, "text", "") or ""
+    return ""
+
+
 def _last_status_per_batch(manifest_path: Path) -> dict[str, str]:
     """Last-write-wins status map per batch_id."""
     out: dict[str, str] = {}
@@ -42,6 +51,7 @@ def _cost_summary(rows: list[dict[str, Any]], model: str | None) -> dict[str, An
     totals = sum_usage(usages)
     out: dict[str, Any] = {
         "n_succeeded": len(usages),
+        "n_truncated": sum(1 for r in rows if r.get("stop_reason") == "max_tokens"),
         "input_tokens": totals.input_tokens,
         "output_tokens": totals.output_tokens,
         "cache_read_input_tokens": totals.cache_read_input_tokens,
@@ -77,7 +87,10 @@ def poll_once(
             row: dict[str, Any] = {"custom_id": r.custom_id, "type": r.result.type}
             if r.result.type == "succeeded":
                 msg = r.result.message
-                row["text"] = msg.content[0].text if msg.content else ""
+                row["text"] = _answer_text(msg.content)
+                # max_tokens means the story was cut off: merge drops it as
+                # invalid JSON, so a high count here is money spent on nothing.
+                row["stop_reason"] = getattr(msg, "stop_reason", None)
                 u = msg.usage
                 row["usage"] = {
                     "input_tokens": u.input_tokens,

@@ -77,11 +77,17 @@ def claude_writer(cfg, model: str, system: str):
     load_dotenv()
     client = Anthropic()
 
-    def write(user: str) -> str:
+    def write(user: str) -> str | None:
         reply = client.messages.create(
             model=model, max_tokens=8192, system=system,
             messages=[{"role": "user", "content": user}],
         )
+        if reply.stop_reason != "end_turn":
+            # A cut-off or refused story would be judged as a glitch and
+            # paid for twice (once to write, once to judge). Leave it out;
+            # re-running the script writes only the missing rows.
+            print(f"  skipped: stop_reason={reply.stop_reason}", flush=True)
+            return None
         return "".join(block.text for block in reply.content if block.type == "text")
 
     return write
@@ -126,6 +132,8 @@ def main() -> None:
                     continue
                 instruction = _format_prompt(entry["prompt"], entry.get("form", "diary"))
                 story = write(instruction)
+                if story is None:
+                    continue
                 row = {
                     "prompt": entry["prompt"], "form": entry.get("form", "diary"),
                     "category": entry.get("category"), "sample": sample,

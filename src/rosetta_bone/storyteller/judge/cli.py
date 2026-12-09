@@ -29,8 +29,16 @@ _INPUTS_HELP = (
 )
 
 
+_BATCH_HELP = (
+    "Send the calls as one Message Batch: half price, same requests and "
+    "verdicts, usually done in minutes (up to 24 h). --no-batch calls one by "
+    "one for results in seconds. An interrupted batch run resumes on re-run "
+    "without paying again."
+)
+
+
 def _make_judge(*, model: str, effort: str, cache: Path, persona_module: str | None,
-                dry_run: bool):
+                dry_run: bool, poll_interval: float = 30.0):
     from rosetta_bone.storyteller.judge.judge import Judge
     from rosetta_bone.storyteller.judge.rubric import load_persona
 
@@ -42,18 +50,19 @@ def _make_judge(*, model: str, effort: str, cache: Path, persona_module: str | N
         load_dotenv()
         client = Anthropic()
     return Judge(client, persona=load_persona(persona_module), cache_path=cache,
-                 model=model, effort=effort)
+                 model=model, effort=effort, poll_interval=poll_interval)
 
 
 def _run_id(*parts: Any) -> str:
     return hashlib.sha1(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:10]
 
 
-def _print_dry_run(judge, calls: int) -> None:
+def _print_dry_run(judge, calls: int, batch: bool) -> None:
     from rosetta_bone.storyteller.judge.judge import estimate_cost
 
-    cost = estimate_cost(judge.model, calls)
-    est = f", roughly ${cost:.2f} at list price" if cost is not None else ""
+    cost = estimate_cost(judge.model, calls, batch=batch)
+    how = "as a batch" if batch else "one by one"
+    est = f", roughly ${cost:.2f} {how}" if cost is not None else ""
     typer.echo(f"Dry run: {calls} judge call(s) needed with {judge.model} "
                f"(effort {judge.effort}){est}. Cached verdicts are free.")
 
@@ -61,8 +70,11 @@ def _print_dry_run(judge, calls: int) -> None:
 def _finish(judge) -> None:
     u = judge.usage
     if u.calls:
-        typer.echo(f"\n{u.calls} API call(s): {u.input_tokens:,} input tokens "
-                   f"({u.cache_read_tokens:,} from cache), {u.output_tokens:,} output tokens.")
+        typer.echo(f"\n{u.calls} API call(s): {u.input_tokens:,} uncached input, "
+                   f"{u.cache_read_tokens:,} cache read, {u.cache_write_tokens:,} cache write, "
+                   f"{u.output_tokens:,} output tokens. Cost about ${u.cost_usd:.2f}.")
+    if u.batches:
+        typer.echo("Batch(es): " + ", ".join(u.batches))
     if u.failures:
         typer.echo(f"{len(u.failures)} call(s) failed and were skipped:", err=True)
         for f in u.failures[:20]:
@@ -80,7 +92,10 @@ def score_cmd(
     ),
     model: str = typer.Option("claude-opus-5-5", "--model", help="Judge model."),
     effort: str = typer.Option("medium", "--effort", help="low | medium | high"),
-    workers: int = typer.Option(4, "--workers", help="Parallel API calls."),
+    workers: int = typer.Option(4, "--workers", help="Parallel API calls (with --no-batch)."),
+    batch: bool = typer.Option(True, "--batch/--no-batch", help=_BATCH_HELP),
+    poll_interval: float = typer.Option(30.0, "--poll-interval",
+                                        help="Seconds between batch status checks."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Count calls and cost; call nothing."),
     out_dir: Path | None = typer.Option(
         None, "--out", help="Where to write the report. Default: <data_dir>/judge/."),
@@ -101,7 +116,8 @@ def score_cmd(
     judge_dir = cfg.paths.data_dir / "judge"
     out_dir = out_dir or judge_dir
     judge = _make_judge(model=model, effort=effort, cache=cache or judge_dir / "verdicts.jsonl",
-                        persona_module=persona_module, dry_run=dry_run)
+                        persona_module=persona_module, dry_run=dry_run,
+                        poll_interval=poll_interval)
 
     stories = load_stories(inputs)
     systems = sorted({s.system for s in stories})
@@ -109,10 +125,10 @@ def score_cmd(
                + ", ".join(systems))
     pending = judge.pending_scores(stories, repeats)
     if dry_run:
-        _print_dry_run(judge, pending)
+        _print_dry_run(judge, pending, batch)
         return
 
-    judge.score_all(stories, repeats=repeats, workers=workers)
+    judge.score_all(stories, repeats=repeats, workers=workers, batch=batch)
     rows = per_story(judge, stories, repeats, load_persona_violations(persona_module))
     summary = summarize_by_system(rows)
 
@@ -146,7 +162,10 @@ def compare_cmd(
     ),
     model: str = typer.Option("claude-opus-5-5", "--model", help="Judge model."),
     effort: str = typer.Option("medium", "--effort", help="low | medium | high"),
-    workers: int = typer.Option(4, "--workers", help="Parallel API calls."),
+    workers: int = typer.Option(4, "--workers", help="Parallel API calls (with --no-batch)."),
+    batch: bool = typer.Option(True, "--batch/--no-batch", help=_BATCH_HELP),
+    poll_interval: float = typer.Option(30.0, "--poll-interval",
+                                        help="Seconds between batch status checks."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Count calls and cost; call nothing."),
     out_dir: Path | None = typer.Option(None, "--out"),
     cache: Path | None = typer.Option(None, "--cache"),
@@ -164,7 +183,8 @@ def compare_cmd(
     judge_dir = cfg.paths.data_dir / "judge"
     out_dir = out_dir or judge_dir
     judge = _make_judge(model=model, effort=effort, cache=cache or judge_dir / "verdicts.jsonl",
-                        persona_module=persona_module, dry_run=dry_run)
+                        persona_module=persona_module, dry_run=dry_run,
+                        poll_interval=poll_interval)
 
     stories_a = load_stories([a])
     stories_b = load_stories([b])
@@ -178,10 +198,10 @@ def compare_cmd(
     both = not one_order
     typer.echo(f"{len(pairs)} matched pairs: {sys_a} vs {sys_b}.")
     if dry_run:
-        _print_dry_run(judge, judge.pending_pairs(pairs, both))
+        _print_dry_run(judge, judge.pending_pairs(pairs, both), batch)
         return
 
-    judge.compare_all(pairs, both_orders=both, workers=workers)
+    judge.compare_all(pairs, both_orders=both, workers=workers, batch=batch)
     summary = summarize_pairs(judge, pairs, both)
     rid = _run_id(RUBRIC_VERSION, model, effort, both,
                   sorted((p.a.sha, p.b.sha) for p in pairs), sys_a, sys_b)

@@ -128,16 +128,38 @@ uv run rosetta-storyteller judge score early=... v11=...
   `rosetta_bone.storyteller.sft.persona_kids` for the kids adapter.
   It defaults to `[persona]` in `--config`, so
   `--config config/default-kids.toml` does the same.
-- `--workers` (default 4) sets parallel API calls.
+- `--batch` (default) or `--no-batch`: see Cost below.
+- `--workers` (default 4) sets parallel API calls with `--no-batch`.
 - Bump `RUBRIC_VERSION` in `judge/rubric.py` whenever the rubric text
   or schema changes, so old verdicts are not reused.
 
 ## Cost
 
-Roughly 3,500 input tokens and 1,200 output tokens per call, about
-$0.04 per call with Opus 5.5 at list price; `--dry-run` prints the
-estimate for the exact run. Scoring 10 prompts × 5 samples for 6
-systems is 300 calls, about $12; a both-orders comparison of two of
-those systems is 100 calls. The rubric and persona are sent as a cached
-system prompt, so most input tokens are billed at the cache-read rate
-and real cost is usually lower.
+By default every command sends its calls as one **Message Batch**,
+which is half price. The requests are the same as one-by-one calls
+(same model, effort, prompts and schema), and the verdicts land in the
+same cache under the same keys, so batch and direct verdicts mix freely
+and scores stay comparable with earlier runs. A batch usually finishes
+in a few minutes and can take up to 24 hours. Use `--no-batch` when you
+want results in seconds, for example a quick check of a few stories.
+
+Each submitted batch is written to `data/judge/batches.jsonl` before the
+command waits on it. If you stop the command (Ctrl-C, a closed laptop),
+run it again: it collects the earlier batch instead of paying for the
+calls a second time.
+
+Every verdict row in the cache records the tokens the call used
+(`usage`) and whether it was a batch call (`batch`). At the end of a run
+the command prints the tokens and the dollar cost at list price.
+
+`--dry-run` prints an estimate from typical token counts (about 2,800
+cached system-prompt tokens, 700 story tokens and 1,200 output tokens
+per call). With Opus 5.5 that is about $0.027 per call one by one and
+$0.014 in a batch. Scoring 10 prompts x 5 samples for 6 systems is 300
+calls, about $4 in a batch; a both-orders comparison of two systems is
+100 calls. Output tokens (the verdict and the judge's thinking) are
+most of the bill. The rubric and persona are a cached system prompt,
+read at 5% of the input price.
+
+Prices live in `src/rosetta_bone/storyteller/sft/cost.py`, checked
+against https://platform.claude.com/docs/en/about-claude/pricing.

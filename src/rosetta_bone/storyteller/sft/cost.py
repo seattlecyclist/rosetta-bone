@@ -1,7 +1,11 @@
 """Token & dollar accounting from Anthropic usage objects.
 
-PRICE_TABLE is per-million-token in USD. Update it when Anthropic
-changes prices. Batch API discount is 50% — apply via batch=True.
+PRICE_TABLE is list price per million tokens in USD, from
+https://platform.claude.com/docs/en/about-claude/pricing (checked
+2026-12-09). Update it when Anthropic changes prices. `cache_creation`
+is the 5-minute write price (1.25x input); a 1-hour write is 2x input.
+The Batch API halves every line, and the discount stacks with caching:
+apply it with batch=True.
 """
 
 from __future__ import annotations
@@ -9,20 +13,25 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+
+def _row(inp: float, out: float, cache_read: float) -> dict[str, float]:
+    return {"input": inp, "output": out, "cache_read": cache_read,
+            "cache_creation": inp * 1.25}
+
+
 PRICE_TABLE: dict[str, dict[str, float]] = {
-    "claude-sonnet-4-6": {
-        "input": 3.0,
-        "output": 15.0,
-        "cache_read": 0.30,
-        "cache_creation": 3.75,
-    },
-    "claude-opus-4-7": {
-        "input": 15.0,
-        "output": 75.0,
-        "cache_read": 1.50,
-        "cache_creation": 18.75,
-    },
+    "claude-fable-5-2": _row(8.0, 40.0, 0.20),
+    "claude-opus-5-5": _row(4.0, 20.0, 0.20),
+    "claude-opus-5": _row(5.0, 25.0, 0.50),
+    "claude-opus-4-8": _row(5.0, 25.0, 0.50),
+    "claude-opus-4-7": _row(5.0, 25.0, 0.50),
+    "claude-sonnet-5-5": _row(2.0, 10.0, 0.10),
+    "claude-sonnet-5": _row(2.0, 10.0, 0.20),
+    "claude-sonnet-4-6": _row(3.0, 15.0, 0.30),
+    "claude-haiku-5-5": _row(0.10, 0.50, 0.01),
 }
+
+BATCH_DISCOUNT = 0.5
 
 
 @dataclass(frozen=True)
@@ -41,7 +50,7 @@ def estimate_cost_usd(u: Usage, *, model: str, batch: bool = False) -> float:
         + u.cache_read_input_tokens * rates["cache_read"]
         + u.cache_creation_input_tokens * rates["cache_creation"]
     ) / 1_000_000
-    return cost * (0.5 if batch else 1.0)
+    return cost * (BATCH_DISCOUNT if batch else 1.0)
 
 
 def sum_usage(items: Iterable[Usage]) -> Usage:
