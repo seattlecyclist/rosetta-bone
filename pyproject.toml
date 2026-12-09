@@ -39,6 +39,11 @@ dev = [
     "moto[s3]>=5.0",
 ]
 
+# `train --remote --backend fal`: uv sync --extra fal
+fal = [
+    "fal-client>=1.1",
+]
+
 [project.scripts]
 rosetta-storyteller = "rosetta_bone.storyteller.cli:app"
 

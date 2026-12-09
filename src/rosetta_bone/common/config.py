@@ -51,6 +51,20 @@ class NorthflankTrain:
 
 
 @dataclass(frozen=True)
+class FalTrain:
+    """`[train.remote.fal]`: the trainer deployed as a fal serverless app.
+
+    `app_id` is the endpoint `fal deploy` prints, `<fal-user>/rb-trainer`;
+    FAL_TRAINER_APP overrides it. `timeout_seconds` is how long the client
+    waits for one run before cancelling it (the app itself stops at 2 h).
+    """
+
+    app_id: str = "<fal-user>/rb-trainer"
+    timeout_seconds: int = 3600
+    gpu_type: str = "H100"
+
+
+@dataclass(frozen=True)
 class RemoteTrain:
     base_model: str
     image: str
@@ -58,8 +72,9 @@ class RemoteTrain:
     bucket: str
     endpoint_url: str
     pod_timeout_seconds: int
-    backend: str = "runpod"  # "runpod" or "northflank"
+    backend: str = "runpod"  # "runpod", "northflank" or "fal"
     northflank: NorthflankTrain | None = None
+    fal: FalTrain | None = None
 
 
 @dataclass(frozen=True)
@@ -113,9 +128,11 @@ def load_config(path: Path) -> Config:
     if remote_raw:
         remote_raw = {**remote_raw}
         nf_raw = remote_raw.pop("northflank", None)
+        fal_raw = remote_raw.pop("fal", None)
         remote = RemoteTrain(
             **remote_raw,
             northflank=NorthflankTrain(**nf_raw) if nf_raw else None,
+            fal=FalTrain(**fal_raw) if fal_raw is not None else None,
         )
     return Config(
         paths=Paths(**{k: Path(v) for k, v in raw["paths"].items()}),
