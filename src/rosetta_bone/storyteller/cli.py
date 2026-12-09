@@ -163,6 +163,11 @@ def sft_generate(
              "When set, stimuli with related events get the human-side "
              "truth in their request. Off by default.",
     ),
+    no_retrieval: bool = typer.Option(
+        False, "--no-retrieval",
+        help="Ablation: send persona, contract and angle only, with no "
+             "science, style or behavior passages.",
+    ),
     config_path: Path = typer.Option(Path("config/default.toml"), "--config"),
 ) -> None:
     import os
@@ -196,19 +201,23 @@ def sft_generate(
     # expand() yields (stimulus, embed_query, variation_idx, form) 4-tuples.
     pairs = list(islice(expand(stimuli), count))
 
-    embedder = Embedder(cfg.retrieval.embedding_model)
-    indexes = build_indexes(
-        embedder,
-        chunks_dir=cfg.paths.chunks_dir,
-        embeddings_dir=cfg.paths.embeddings_dir,
-    )
-
-    def selector(embed_query: str, modality: str | None):
-        return select_chunks(
-            embed_query, indexes, embedder,
-            similarity_threshold=cfg.retrieval.similarity_threshold,
-            science_modality=modality,
+    if no_retrieval:
+        def selector(embed_query: str, modality: str | None):
+            return {}
+    else:
+        embedder = Embedder(cfg.retrieval.embedding_model)
+        indexes = build_indexes(
+            embedder,
+            chunks_dir=cfg.paths.chunks_dir,
+            embeddings_dir=cfg.paths.embeddings_dir,
         )
+
+        def selector(embed_query: str, modality: str | None):
+            return select_chunks(
+                embed_query, indexes, embedder,
+                similarity_threshold=cfg.retrieval.similarity_threshold,
+                science_modality=modality,
+            )
 
     reality_fn = None
     if household_path is not None:

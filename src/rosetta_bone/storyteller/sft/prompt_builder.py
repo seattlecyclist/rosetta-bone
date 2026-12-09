@@ -54,6 +54,21 @@ Return JSON only, with this shape:
   {"instruction": "...", "story": "..."}
 """
 
+_CONTRACT_NO_RETRIEVAL = """\
+You write one (instruction, story) pair for fine-tuning a dog-POV
+storyteller model.
+
+The `instruction` MUST be a short user-style prompt (e.g., "Write a diary
+entry about a trip to the vet from the dog's point of view.").
+
+The `story` MUST be written from the dog's first-person sensory POV,
+foregrounding scent, sound, and pheromonal cues over visual detail.
+
+Return JSON only, with this shape:
+
+  {"instruction": "...", "story": "..."}
+"""
+
 
 # The fine-tuned model sees exactly one user turn: the instruction. Training
 # and inference must use the same wording, so both go through
@@ -93,6 +108,12 @@ def build_system_block(
     *,
     persona_module: str | None = None,
 ) -> str:
+    if not chunks:
+        persona = _load_persona(persona_module)
+        return (
+            f"<persona>\n{persona}\n</persona>\n\n"
+            f"<contract>\n{_CONTRACT_NO_RETRIEVAL}\n</contract>\n"
+        )
     for pillar, chunk in chunks.items():
         if len(chunk.text) < MIN_CHUNK_CHARS:
             raise ValueError(
