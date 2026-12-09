@@ -1,10 +1,10 @@
 # RunPod LoRA-trainer image for rosetta-bone storyteller.
 #
-# Base: RunPod's stock PyTorch image with CUDA 12.4 + Python 3.12.
+# Base: RunPod's stock PyTorch image with CUDA 12.4 + Python 3.11.
 # We pin dependencies for reproducibility — bumping any of these
 # requires a new image tag (and a bump of train.remote.image in
 # config/default.toml).
-FROM runpod/pytorch:2.4.0-py3.12-cuda12.4.1-devel-ubuntu22.04
+FROM runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04
 
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
