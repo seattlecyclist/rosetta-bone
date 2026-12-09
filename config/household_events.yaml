@@ -1,0 +1,762 @@
+# Human-side reality: what the human is actually doing.
+#
+# The comedy in a dog-narrated story is the gap between the dog's
+# theory and the truth. Until now Claude invented the truth on every
+# request. This file pins it down: each entry is an ordinary household
+# event, told plainly, with the steps a person really goes through and
+# the one object a dog would fixate on.
+#
+# Fields
+#
+#   id          kebab-case, unique. Stable: other files may refer to it.
+#   event       the event as a short scene name, in the same register
+#               as a `prompt:` in stimuli.yaml.
+#   category    one of the values in sft/household.py:Category.
+#   steps       4 to 6 short, literal, true steps, in order. No jokes
+#               here. The truth has to be boring for the gap to work.
+#   fixation    the object a dog would lock onto and build a theory
+#               around. Something it can smell, hear or reach.
+#   cue         one line: the smell or sound that reaches the dog
+#               first. Gives the sensory-first persona a way in.
+#   related_stimuli  optional. Exact `prompt:` strings from
+#               stimuli.yaml that this event can sit behind, so
+#               wiring can attach the truth to an existing scene.
+#
+# Draft written 2026-12-09 for roadmap item rm-household. Mike edits;
+# wiring into generation follows the prompt-mismatch fix.
+
+- id: packing-suitcase
+  event: "the human packing a suitcase"
+  category: travel
+  steps:
+    - "Pulls the suitcase down from the top of the closet"
+    - "Lays folded clothes into it in stacks"
+    - "Adds a toiletry bag and a phone charger"
+    - "Sits on the lid to make it close, then zips it"
+    - "Stands it upright by the front door"
+  fixation: "the open suitcase"
+  cue: "The suitcase smells of the closet, and faintly of airports and the last trip."
+  related_stimuli: ["owner returning from a long trip"]
+
+- id: video-call
+  event: "the human on a video call"
+  category: work
+  steps:
+    - "Opens the laptop at the kitchen table and puts on headphones"
+    - "Talks and laughs at faces on the screen"
+    - "Says \"I think you're on mute\" several times"
+    - "Shares the screen and points at a chart nobody in the room can see"
+    - "Waves at the laptop and closes it"
+  fixation: "the laptop full of small talking faces"
+  cue: "Voices of several people come out of a flat box, and none of them have a smell."
+
+- id: assembling-flatpack
+  event: "the human assembling flat-pack furniture"
+  category: repairs
+  steps:
+    - "Cuts open a long, flat cardboard box"
+    - "Lays the panels and bags of screws across the floor"
+    - "Reads the paper instructions, then turns them the other way up"
+    - "Turns a small L-shaped key many, many times"
+    - "Finds one panel is on backwards and takes half of it apart again"
+    - "Stands up the finished bookcase"
+  fixation: "the small bag of screws and the little L-shaped key"
+  cue: "Fresh cardboard and the sharp glue smell of new particleboard."
+
+- id: folding-laundry
+  event: "the human folding laundry on the bed"
+  category: chores
+  steps:
+    - "Tips a basket of warm clothes onto the bed"
+    - "Sorts them into piles, one per person"
+    - "Folds shirts into flat squares"
+    - "Pairs the socks and ends up with one left over"
+    - "Carries the stacks to the drawers"
+  fixation: "the one sock with no partner"
+  cue: "The clothes are warm and smell of nobody. The dryer has taken everyone's smell away."
+  related_stimuli: ["fresh sheets on the bed", "a sock left on the floor"]
+
+- id: mowing-lawn
+  event: "the human mowing the lawn"
+  category: garden
+  steps:
+    - "Wheels the mower out of the shed and tops up the fuel"
+    - "Pulls the starter cord three or four times until it catches"
+    - "Walks up and down the yard in straight stripes"
+    - "Empties the grass bag into the green bin"
+    - "Hoses the cuttings off the mower and puts it away"
+  fixation: "the mower"
+  cue: "A roar, then the smell of cut grass and petrol all at once."
+
+- id: baking-bread
+  event: "the human baking bread"
+  category: kitchen
+  steps:
+    - "Measures flour, water, salt and yeast into a bowl"
+    - "Kneads the dough on the counter for ten minutes"
+    - "Leaves the bowl under a towel for an hour"
+    - "Punches the risen dough down and shapes a loaf"
+    - "Bakes it, then leaves it to cool on a rack out of reach"
+  fixation: "the bowl under the towel that keeps getting bigger"
+  cue: "A sour, yeasty smell that grows while nobody touches it."
+
+- id: unpacking-groceries
+  event: "the human unpacking the groceries"
+  category: kitchen
+  steps:
+    - "Carries the bags in from the car in two trips"
+    - "Puts the cold things in the fridge first"
+    - "Throws out old food from the back of the fridge to make room"
+    - "Folds the empty bags into the drawer"
+    - "Checks the receipt against what came home"
+  fixation: "the bag with the meat in it"
+  cue: "Raw chicken through plastic, under a layer of cold air and bananas."
+  related_stimuli: ["owner unpacking groceries"]
+
+- id: home-workout
+  event: "the human doing a workout video in the living room"
+  category: personal
+  steps:
+    - "Unrolls a yoga mat in front of the TV"
+    - "Starts a workout video with a shouting instructor"
+    - "Does jumping jacks, squats and push-ups"
+    - "Lies flat on the floor breathing hard"
+    - "Drinks water and rolls the mat back up"
+  fixation: "the human lying on the floor at dog height"
+  cue: "Thumping on the floor, panting, and fresh sweat."
+
+- id: taking-shower
+  event: "the human taking a shower"
+  category: personal
+  steps:
+    - "Turns on the water and waits for it to get warm"
+    - "Steps behind the curtain"
+    - "Washes their hair and body with soap"
+    - "Turns off the water and dries off with a towel"
+  fixation: "the shower curtain"
+  cue: "Roaring water, and then the human comes out smelling of flowers instead of themselves."
+  related_stimuli: ["a bath being run"]
+
+- id: home-haircut
+  event: "the human cutting their own hair"
+  category: personal
+  steps:
+    - "Drapes a towel over their shoulders in the bathroom"
+    - "Switches on the electric clippers"
+    - "Runs them over their head while hair falls on the floor"
+    - "Checks the back of their head with two mirrors"
+    - "Sweeps the hair into the bin"
+  fixation: "the hair on the floor"
+  cue: "A steady buzzing, and the floor suddenly covered in tufts that smell exactly like the human."
+
+- id: painting-room
+  event: "the human painting a room"
+  category: repairs
+  steps:
+    - "Pushes the furniture to the middle and covers it with sheets"
+    - "Runs blue tape along the edges of the walls"
+    - "Rolls paint onto the walls from a tray"
+    - "Waits for it to dry and does a second coat"
+    - "Peels off the tape and opens every window"
+  fixation: "the paint tray on the floor"
+  cue: "A chemical smell that covers every smell the room ever had."
+
+- id: hanging-picture
+  event: "the human hanging a picture"
+  category: repairs
+  steps:
+    - "Measures the wall and makes a pencil mark"
+    - "Drills a small hole"
+    - "Taps a plastic wall anchor into it"
+    - "Hangs the frame and nudges it until a level says it is straight"
+    - "Steps back and looks at it for a long time"
+  fixation: "the drill"
+  cue: "A high whine and a puff of plaster dust."
+
+- id: fixing-sink
+  event: "the human fixing a leak under the sink"
+  category: repairs
+  steps:
+    - "Empties everything out of the cabinet under the sink"
+    - "Lies on their back with their head and shoulders inside"
+    - "Loosens a pipe with a wrench while a bucket catches the water"
+    - "Swears quietly"
+    - "Runs the tap to check for drips"
+  fixation: "the human's legs sticking out of the cabinet"
+  cue: "The old, deep smell of the drain, released for the first time."
+
+- id: smoke-alarm-chirp
+  event: "the human hunting for a chirping smoke alarm"
+  category: repairs
+  steps:
+    - "Hears a single chirp, then another a minute later"
+    - "Walks from room to room trying to work out which alarm it is"
+    - "Climbs onto a chair and twists the alarm off the ceiling"
+    - "Swaps the battery"
+    - "Presses the test button, which is very loud"
+  fixation: "the ceiling, where the chirp lives"
+  cue: "One high chirp from somewhere above, every minute, forever."
+
+- id: doing-taxes
+  event: "the human doing their taxes"
+  category: admin
+  steps:
+    - "Spreads papers and envelopes across the dining table"
+    - "Types numbers into a website on the laptop"
+    - "Searches every drawer for one missing form"
+    - "Sighs, finds it, and types more numbers"
+    - "Prints the pages and signs them"
+  fixation: "the pile of papers on the table"
+  cue: "Paper, ink, and the warm plastic smell of the printer."
+
+- id: on-hold
+  event: "the human on hold with customer service"
+  category: admin
+  steps:
+    - "Dials a number and presses buttons to get through a menu"
+    - "Puts the phone on speaker while it plays music"
+    - "Paces around the kitchen for twenty minutes"
+    - "Finally talks to a person and spells their name twice"
+    - "Hangs up and writes down a reference number"
+  fixation: "the phone on the counter playing music"
+  cue: "Tinny music with a calm voice every minute saying the call is important."
+
+- id: ironing-shirt
+  event: "the human ironing a shirt"
+  category: chores
+  steps:
+    - "Unfolds the ironing board, which creaks and snaps into place"
+    - "Fills the iron with water and waits for it to heat"
+    - "Presses the shirt one section at a time while the iron hisses"
+    - "Hangs the shirt on a hanger on the door"
+  fixation: "the hissing iron"
+  cue: "A hiss and a cloud of hot, wet cloth smell."
+
+- id: wrapping-presents
+  event: "the human wrapping presents"
+  category: seasonal
+  steps:
+    - "Rolls out wrapping paper on the floor"
+    - "Cuts it with scissors around a box"
+    - "Tears off strips of tape with a loud rip"
+    - "Writes a name on a small tag"
+    - "Hides the wrapped box on a high closet shelf"
+  fixation: "the roll of tape"
+  cue: "Crinkling paper and the rip of tape, over and over."
+  related_stimuli: ["a Christmas tree appearing in the living room"]
+
+- id: carving-pumpkin
+  event: "the human carving a pumpkin"
+  category: seasonal
+  steps:
+    - "Cuts a lid out of the top of a pumpkin"
+    - "Scoops the seeds and stringy insides onto newspaper"
+    - "Carves a face into one side"
+    - "Puts a candle inside and lights it"
+    - "Sets it on the front step"
+  fixation: "the pile of pumpkin insides"
+  cue: "A wet, sweet vegetable smell and a candle flame."
+
+- id: hanging-lights
+  event: "the human putting up outdoor string lights"
+  category: seasonal
+  steps:
+    - "Carries a box of tangled lights and a ladder to the front of the house"
+    - "Spends a long time untangling them on the lawn"
+    - "Climbs the ladder and clips them along the gutter"
+    - "Plugs them in and half of the string stays dark"
+    - "Climbs back up to find the bad bulb"
+  fixation: "the tangle of lights on the lawn"
+  cue: "Cold wire, the clank of a ladder, and the human muttering on it."
+
+- id: raking-leaves
+  event: "the human raking leaves"
+  category: garden
+  steps:
+    - "Rakes the leaves on the lawn into one big pile"
+    - "Watches the wind blow the top of the pile away"
+    - "Scoops the pile into paper bags"
+    - "Drags the bags to the curb"
+  fixation: "the leaf pile"
+  cue: "A pile of damp leaves holding every smell from the whole yard."
+  related_stimuli: ["wind blowing leaves across the yard"]
+
+- id: shoveling-snow
+  event: "the human shoveling the driveway"
+  category: garden
+  steps:
+    - "Puts on boots, a hat and gloves"
+    - "Shovels the driveway one strip at a time"
+    - "Throws salt from a bag across the path"
+    - "Brushes the snow off the car windows"
+  fixation: "the bag of salt"
+  cue: "The scrape of the shovel on concrete and a bitter salt smell."
+  related_stimuli: ["first snow on the back yard"]
+
+- id: washing-car
+  event: "the human washing the car"
+  category: garden
+  steps:
+    - "Fills a bucket with soapy water"
+    - "Sprays the car with the hose"
+    - "Scrubs it with a big sponge"
+    - "Rinses the soap off"
+    - "Dries it with old towels"
+  fixation: "the bucket of suds"
+  cue: "Soap foam, wet tarmac, and the hose hissing."
+  related_stimuli: ["a hose being dragged across the lawn"]
+
+- id: planting-garden
+  event: "the human planting tomatoes"
+  category: garden
+  steps:
+    - "Digs a row of holes in the vegetable bed"
+    - "Sprinkles bone meal fertiliser into each hole"
+    - "Sets a seedling in each and pats the soil down"
+    - "Pushes a stake in beside each plant"
+    - "Waters the row"
+  fixation: "the freshly turned soil"
+  cue: "Fresh dirt, and under it the smell of bone meal."
+  related_stimuli: ["a rabbit in the vegetable garden"]
+
+- id: grilling
+  event: "the human grilling in the back yard"
+  category: kitchen
+  steps:
+    - "Lights the grill and waits for it to heat"
+    - "Lays burgers and corn on the grate"
+    - "Flips them with long tongs"
+    - "Moves them to a plate"
+    - "Carries the plate inside and closes the door"
+  fixation: "the grill"
+  cue: "Smoke and fat hitting fire."
+
+- id: dinner-party
+  event: "the human hosting a dinner party"
+  category: social
+  steps:
+    - "Cleans the whole house very fast in the afternoon"
+    - "Sets the table with extra plates and glasses"
+    - "Opens the door to four guests"
+    - "Sits at the table with them talking for three hours"
+    - "Washes a tall stack of dishes after everyone leaves"
+  fixation: "the table nobody leaves"
+  cue: "Four new people, wine, and the slow clink of forks for hours."
+  related_stimuli: ["owner's friend coming over"]
+
+- id: rearranging-furniture
+  event: "the human rearranging the living room"
+  category: chores
+  steps:
+    - "Pushes the couch to the other wall"
+    - "Moves the rug and the lamp"
+    - "Finds lost things in the dusty patch where the couch was"
+    - "Stands in the doorway looking at it"
+    - "Pushes the couch most of the way back"
+  fixation: "the dusty patch where the couch used to be"
+  cue: "Scraping furniture, then a patch of floor full of old crumbs and a forgotten toy."
+  related_stimuli: ["a favorite toy lost under the couch"]
+
+- id: reading-book
+  event: "the human reading a book"
+  category: leisure
+  steps:
+    - "Sits in the armchair with a book and a cup of tea"
+    - "Turns pages"
+    - "Does not move for an hour"
+    - "Laughs once at something on the page"
+    - "Falls asleep with the book open on their chest"
+  fixation: "the book"
+  cue: "Almost nothing. A page turning now and then."
+
+- id: video-game
+  event: "the human playing a video game"
+  category: leisure
+  steps:
+    - "Sits on the couch with a controller"
+    - "Presses buttons very fast while the TV flashes"
+    - "Shouts at the screen"
+    - "Stands up with both arms in the air"
+    - "Says \"one more\" and starts again"
+  fixation: "the controller in the human's hands"
+  cue: "Clicking buttons, explosions from the TV, and the human yelling at no one."
+
+- id: knitting
+  event: "the human knitting"
+  category: leisure
+  steps:
+    - "Sits with a ball of yarn and two needles"
+    - "Knits row after row while the needles click"
+    - "Counts stitches under their breath and pulls a row back out"
+    - "Holds the small finished piece up against the dog to measure it"
+  fixation: "the ball of yarn"
+  cue: "A soft click-click, and a ball of wool that rolls when it is pulled."
+
+- id: guitar-practice
+  event: "the human practising guitar"
+  category: leisure
+  steps:
+    - "Tunes each string, plucking it again and again"
+    - "Starts a ticking metronome"
+    - "Plays the same few bars twenty times"
+    - "Records themselves on their phone and listens back"
+  fixation: "the ticking metronome"
+  cue: "The same short tune, again, and a tick that never stops."
+
+- id: opening-package
+  event: "the human opening a delivery"
+  category: admin
+  steps:
+    - "Brings a box in from the porch"
+    - "Slits the tape with a key"
+    - "Pulls out air pillows and crumpled paper"
+    - "Takes out one small thing, reads its label, puts it in a drawer"
+    - "Flattens the box for recycling"
+  fixation: "the air pillows"
+  cue: "Cardboard that smells of a warehouse and a delivery van."
+  related_stimuli: ["the doorbell ringing"]
+
+- id: cleaning-fridge
+  event: "the human cleaning out the fridge"
+  category: kitchen
+  steps:
+    - "Takes everything out of the fridge onto the counter"
+    - "Opens old containers one at a time and smells them"
+    - "Throws most of them in the bin"
+    - "Wipes the shelves down"
+    - "Puts the rest back in neat rows"
+  fixation: "the human smelling the containers"
+  cue: "Old leftovers, one lid at a time, each one stronger."
+  related_stimuli: ["an empty food bowl"]
+
+- id: scrubbing-bathroom
+  event: "the human scrubbing the bathroom"
+  category: chores
+  steps:
+    - "Sprays cleaner on the tub, sink and toilet"
+    - "Scrubs the tub on their knees"
+    - "Cleans the toilet with a brush"
+    - "Mops the floor"
+    - "Leaves the window open"
+  fixation: "the toilet brush"
+  cue: "Bleach, strong enough to erase the whole room."
+
+- id: bedtime-routine
+  event: "the human getting ready for bed"
+  category: personal
+  steps:
+    - "Brushes their teeth and flosses"
+    - "Puts cream on their face"
+    - "Sets an alarm on their phone"
+    - "Turns off the lights one room at a time"
+    - "Gets into bed and reads their phone in the dark"
+  fixation: "the toothbrush"
+  cue: "Mint, the tap running, and the lights going off one by one."
+  related_stimuli: ["settling for the night"]
+
+- id: dressing-up
+  event: "the human getting dressed for a wedding"
+  category: social
+  steps:
+    - "Tries on three outfits and lays the rejects on the bed"
+    - "Puts on perfume"
+    - "Puts on hard shoes that click on the floor"
+    - "Runs a sticky lint roller over their clothes to take the dog hair off"
+    - "Checks the mirror and leaves"
+  fixation: "the lint roller taking the dog's hair off the human"
+  cue: "A strong perfume over the human's real smell, and shoes that click."
+  related_stimuli: ["owner's shoes by the door"]
+
+- id: writing-email
+  event: "the human writing an important email"
+  category: work
+  steps:
+    - "Opens a blank email"
+    - "Types a paragraph, deletes it, types it again"
+    - "Reads it out loud quietly"
+    - "Presses send"
+    - "Stares at the screen waiting for a reply"
+  fixation: "the keyboard"
+  cue: "Typing, a long pause, more typing, and a held breath."
+
+- id: pill-organizer
+  event: "the human filling a weekly pill organiser"
+  category: personal
+  steps:
+    - "Lines up pill bottles on the counter"
+    - "Opens each one and counts pills into the boxes for each day"
+    - "Closes the little lids one by one with a snap"
+    - "Puts the organiser on a high shelf"
+  fixation: "the box that rattles"
+  cue: "A rattle of small hard things and a bitter chalky smell."
+
+- id: jigsaw-puzzle
+  event: "the human doing a jigsaw puzzle"
+  category: leisure
+  steps:
+    - "Tips a thousand pieces onto the coffee table"
+    - "Picks out all the edge pieces"
+    - "Sorts the rest into piles by colour"
+    - "Works on it a little every evening for a week"
+    - "Gets to the end with one piece missing"
+  fixation: "the missing piece"
+  cue: "Cardboard pieces, and the human's hand going back and forth over them."
+
+- id: birthday-balloons
+  event: "the human blowing up balloons for a birthday"
+  category: social
+  steps:
+    - "Blows up balloons and ties them off"
+    - "Tapes streamers across the ceiling"
+    - "Puts candles in a cake and lights them"
+    - "Everyone sings at the cake"
+    - "One balloon pops"
+  fixation: "the balloons"
+  cue: "Squeaking rubber, a cake, and then a bang."
+  related_stimuli: ["grandchildren visiting for the day"]
+
+- id: roasting-turkey
+  event: "the human roasting a turkey"
+  category: kitchen
+  steps:
+    - "Rubs butter and herbs over a raw turkey"
+    - "Puts it in the oven for most of the day"
+    - "Opens the oven every hour to spoon juices over it"
+    - "Takes it out and leaves it to rest under foil"
+    - "Carves it at the table"
+  fixation: "the oven window"
+  cue: "A smell that starts at breakfast and gets stronger until dinner."
+  related_stimuli: ["dinner being prepared in the kitchen"]
+
+- id: morning-coffee
+  event: "the human making morning coffee"
+  category: kitchen
+  steps:
+    - "Grinds coffee beans in a loud grinder"
+    - "Boils water in a kettle"
+    - "Pours the water slowly over the grounds"
+    - "Drinks it standing at the window, not talking"
+  fixation: "the grinder"
+  cue: "A grinding roar, then a dark bitter smell that fills the kitchen."
+  related_stimuli: ["morning wake-up"]
+
+- id: phone-scrolling
+  event: "the human scrolling on their phone on the couch"
+  category: leisure
+  steps:
+    - "Lies on the couch with their phone"
+    - "Moves their thumb up the screen over and over"
+    - "Laughs at the screen"
+    - "Shows the screen to someone else in the room"
+    - "Plugs the phone in when it gets low"
+  fixation: "the glowing phone"
+  cue: "Nothing at all, except the human snorting sometimes."
+
+- id: photographing-dog
+  event: "the human trying to take a photo of the dog"
+  category: leisure
+  steps:
+    - "Holds their phone up and says the dog's name"
+    - "Holds a treat right next to the phone"
+    - "Takes forty photos in a row"
+    - "Scrolls through them and picks one"
+    - "Posts it online"
+  fixation: "the treat held next to the phone"
+  cue: "A treat, very close, that is not being given."
+
+- id: rebooting-router
+  event: "the human rebooting the wifi router"
+  category: tech
+  steps:
+    - "Unplugs a small box with blinking lights"
+    - "Counts to thirty out loud"
+    - "Plugs it back in"
+    - "Watches the lights blink orange, then green"
+    - "Walks around holding their phone up high"
+  fixation: "the box with the blinking lights"
+  cue: "The human counting out loud to a box."
+
+- id: installing-pet-door
+  event: "the human installing a dog door"
+  category: repairs
+  steps:
+    - "Measures the dog's height and width"
+    - "Draws a rectangle on the back door"
+    - "Cuts out the rectangle with a saw"
+    - "Screws a plastic flap into the hole"
+    - "Holds a treat on the other side and calls the dog through"
+  fixation: "the new hole in the door"
+  cue: "Sawdust, and suddenly the whole back yard smells closer."
+  related_stimuli: ["the back gate left open"]
+
+- id: packing-boxes
+  event: "the human packing boxes for a move"
+  category: travel
+  steps:
+    - "Folds flat cardboard into boxes"
+    - "Wraps plates in newspaper"
+    - "Seals each box with a tape gun"
+    - "Writes the room name on each box in marker"
+    - "Stacks the boxes by the front door"
+  fixation: "the tape gun"
+  cue: "A long screech of tape and a room that echoes more every hour."
+  related_stimuli: ["moving to a new home"]
+
+- id: closet-clearout
+  event: "the human clearing out the closet"
+  category: chores
+  steps:
+    - "Takes every piece of clothing out onto the bed"
+    - "Sorts it into a keep pile and a give-away pile"
+    - "Tries on an old pair of jeans and puts them in the give-away pile"
+    - "Stuffs the give-away pile into bin bags"
+    - "Puts the bags in the car"
+  fixation: "the give-away bag with the old sweater in it"
+  cue: "Clothes that smell of years ago, being put into a bag."
+
+- id: tent-test
+  event: "the human setting up a tent in the back yard"
+  category: travel
+  steps:
+    - "Unrolls a tent on the lawn"
+    - "Threads the poles through the sleeves"
+    - "Watches it fall over and starts again"
+    - "Hammers in the stakes"
+    - "Crawls inside and lies there for a minute"
+  fixation: "the tent"
+  cue: "Nylon, plastic poles, and a small house appearing in the yard."
+
+- id: bike-maintenance
+  event: "the human fixing their bicycle"
+  category: repairs
+  steps:
+    - "Turns the bicycle upside down on the driveway"
+    - "Spins the back wheel and watches it"
+    - "Pumps up a tyre with a hissing pump"
+    - "Drips oil onto the chain and wipes it"
+    - "Rides it to the end of the street and back"
+  fixation: "the spinning wheel"
+  cue: "A ticking wheel and the smell of chain oil."
+
+- id: watching-game
+  event: "the human watching a big game on TV"
+  category: leisure
+  steps:
+    - "Sits on the edge of the couch with snacks"
+    - "Shouts at the TV"
+    - "Jumps up with both arms in the air"
+    - "Groans and puts their head in their hands"
+    - "Mutes the TV during the adverts"
+  fixation: "the TV the human keeps shouting at"
+  cue: "Sudden shouting, crisps, and a crowd roaring from the box."
+
+- id: meditating
+  event: "the human meditating"
+  category: personal
+  steps:
+    - "Sits cross-legged on a cushion"
+    - "Starts an app with a soft voice"
+    - "Closes their eyes and breathes slowly"
+    - "Does not respond to anything for fifteen minutes"
+    - "Opens their eyes and stretches"
+  fixation: "the human who will not move"
+  cue: "Slow breathing and a calm stranger's voice from the phone."
+
+- id: opening-mail
+  event: "the human going through the mail"
+  category: admin
+  steps:
+    - "Brings the envelopes in from the box"
+    - "Sorts them over the recycling bin"
+    - "Tears open the ones that matter"
+    - "Reads a bill and sighs"
+    - "Sticks it to the fridge with a magnet"
+  fixation: "the envelopes the mailman brought"
+  cue: "Paper that smells of the mailman's hands."
+  related_stimuli: ["the mailman arriving"]
+
+- id: plunging-toilet
+  event: "the human unblocking the toilet"
+  category: repairs
+  steps:
+    - "Fetches the plunger from behind the toilet"
+    - "Pumps it up and down in the bowl"
+    - "Waits, then pumps again"
+    - "Flushes and watches the water level"
+    - "Washes their hands for a long time"
+  fixation: "the plunger"
+  cue: "A wet glugging sound from the bathroom."
+
+- id: sweeping-floor
+  event: "the human sweeping the kitchen floor"
+  category: chores
+  steps:
+    - "Takes the broom out of the cupboard"
+    - "Sweeps crumbs and dog hair into a pile"
+    - "Kneels and pushes the pile into a dustpan"
+    - "Tips it into the bin"
+  fixation: "the broom"
+  cue: "Bristles scratching the floor, and a pile of every crumb from the week."
+  related_stimuli: ["the vacuum cleaner being used"]
+
+- id: takeout-dinner
+  event: "the human eating takeout on the couch"
+  category: kitchen
+  steps:
+    - "Opens the door to a delivery driver and takes a paper bag"
+    - "Opens the containers on the coffee table"
+    - "Eats with chopsticks while watching TV"
+    - "Closes the leftover containers and puts them in the fridge"
+  fixation: "the paper bag"
+  cue: "Hot oil, garlic and soy sauce, right at nose height."
+  related_stimuli: ["the doorbell ringing"]
+
+- id: going-running
+  event: "the human going for a run alone"
+  category: personal
+  steps:
+    - "Laces up running shoes"
+    - "Stretches against the wall"
+    - "Straps their phone to their arm and puts in earbuds"
+    - "Leaves through the front door without the leash"
+    - "Comes back forty minutes later, sweating"
+  fixation: "the running shoes"
+  cue: "Shoes that smell of every road outside, and the leash still on its hook."
+  related_stimuli: ["owner's shoes by the door", "the leash being picked up"]
+
+- id: air-mattress
+  event: "the human setting up an air mattress for a guest"
+  category: social
+  steps:
+    - "Unrolls a flat plastic mattress on the living room floor"
+    - "Inflates it with a loud electric pump"
+    - "Puts sheets and a pillow on it"
+    - "Shows the guest where it is"
+    - "Hears it slowly hiss flat during the night"
+  fixation: "the air mattress"
+  cue: "A loud pump, then a bed on the floor that smells of plastic and a stranger."
+  related_stimuli: ["owner's friend coming over"]
+
+- id: cleaning-windows
+  event: "the human cleaning the windows"
+  category: chores
+  steps:
+    - "Sprays blue liquid on the glass"
+    - "Wipes it in circles with a cloth"
+    - "Pulls a squeegee down in stripes"
+    - "Leans close to look for streaks and wipes again"
+  fixation: "the squeaking squeegee"
+  cue: "A sharp chemical smell and a squeak across the glass."
+  related_stimuli: ["a stranger walking past the window"]
+
+- id: sick-day-soup
+  event: "the human making soup while sick"
+  category: kitchen
+  steps:
+    - "Shuffles to the kitchen in a dressing gown"
+    - "Opens a can of soup and heats it on the stove"
+    - "Blows their nose loudly several times"
+    - "Takes the bowl and a box of tissues back to bed"
+  fixation: "the box of tissues"
+  cue: "The human smells different today, warmer and sour, and the soup smells of salt."
+  related_stimuli: ["a sick owner staying in bed"]
