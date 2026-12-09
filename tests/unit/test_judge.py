@@ -54,6 +54,7 @@ class FakeClient:
         self.calls = []
         self.stop_reason = stop_reason
         self.messages = self
+        self.batches = FakeBatches(self)
 
     def create(self, **kw):
         self.calls.append(kw)
@@ -80,6 +81,37 @@ class FakeClient:
             usage=SimpleNamespace(input_tokens=100, output_tokens=50,
                                   cache_read_input_tokens=80),
         )
+
+
+class FakeBatches:
+    """Mimics client.messages.batches: answers each request with create()."""
+
+    def __init__(self, client, polls_before_end=0):
+        self.client = client
+        self.created = []
+        self.retrieves = 0
+        self.polls_before_end = polls_before_end
+        self._results = {}
+
+    def create(self, requests):
+        bid = f"msgbatch_{len(self.created)}"
+        self.created.append(requests)
+        out = []
+        for r in requests:
+            msg = self.client.create(**r["params"])
+            out.append(SimpleNamespace(custom_id=r["custom_id"],
+                                       result=SimpleNamespace(type="succeeded", message=msg)))
+        self._results[bid] = out
+        return SimpleNamespace(id=bid)
+
+    def retrieve(self, bid):
+        self.retrieves += 1
+        done = self.retrieves > self.polls_before_end
+        return SimpleNamespace(processing_status="ended" if done else "in_progress",
+                               request_counts=None)
+
+    def results(self, bid):
+        return iter(self._results[bid])
 
 
 def _write_eval(path: Path, adapter: str, stories: list[tuple[str, str]]) -> Path:
@@ -338,3 +370,95 @@ def test_cli_score_and_compare_end_to_end(tmp_path, monkeypatch):
     assert res.exit_code == 0, res.output
     assert "it200 wins 1" in res.output
     assert (tmp_path / "data" / "judge" / "verdicts.jsonl").exists()
+
+
+# ---------- batches ----------
+
+def test_batch_gives_same_verdicts_as_direct_calls(tmp_path):
+    stories = _stories(tmp_path)
+    direct = Judge(FakeClient(), persona="P", cache_path=tmp_path / "d.jsonl")
+    direct.score_all(stories)
+    client = FakeClient()
+    batched = Judge(client, persona="P", cache_path=tmp_path / "b.jsonl", sleep=lambda s: None)
+    batched.score_all(stories, batch=True)
+    assert len(client.batches.created) == 1
+    for s in stories:
+        k = direct.score_key(s)
+        assert batched.score_key(s) == k
+        assert batched.cached(k)["verdict"] == direct.cached(k)["verdict"]
+        assert batched.cached(k)["batch"] is True
+        assert batched.cached(k)["usage"]["output_tokens"] == 50
+    # Same request body as a direct call, except the 1-hour cache TTL.
+    params = client.batches.created[0][0]["params"]
+    assert params["system"][0]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
+    assert params["output_config"]["effort"] == "medium"
+    # Batch pricing is half the direct price for the same tokens.
+    assert abs(batched.usage.cost_usd * 2 - direct.usage.cost_usd) < 1e-9
+    # Re-running costs nothing.
+    batched.score_all(stories, batch=True)
+    assert len(client.batches.created) == 1
+
+
+def test_batch_pairs_record_winner_by_content(tmp_path):
+    f = tmp_path / "p.jsonl"
+    f.write_text("\n".join(json.dumps(r) for r in [
+        {"prompt": "moon", "story": "GOOD moon", "sample": 0, "system": "x"},
+    ]))
+    a = load_stories([f"A={f}"])
+    g = tmp_path / "q.jsonl"
+    g.write_text(json.dumps({"prompt": "moon", "story": "bad moon", "sample": 0}))
+    b = load_stories([f"B={g}"])
+    pairs = build_pairs(a + b, "A", "B")
+    j = Judge(FakeClient(), persona="P", cache_path=tmp_path / "v.jsonl", sleep=lambda s: None)
+    j.compare_all(pairs, batch=True)
+    assert j.pair_outcome(pairs[0], True) == "a"
+
+
+def test_interrupted_batch_is_resumed_not_resubmitted(tmp_path):
+    stories = _stories(tmp_path)
+    client = FakeClient()
+    client.batches.polls_before_end = 3
+
+    class StopWaitingError(Exception):
+        pass
+
+    def stop(_):
+        raise StopWaitingError
+
+    j = Judge(client, persona="P", cache_path=tmp_path / "v.jsonl", sleep=stop)
+    with pytest.raises(StopWaitingError):
+        j.score_all(stories, batch=True)
+    assert len(client.batches.created) == 1
+
+    j2 = Judge(client, persona="P", cache_path=tmp_path / "v.jsonl", sleep=lambda s: None)
+    assert j2.pending_scores(stories, 1) == 2
+    j2.score_all(stories, batch=True)
+    assert len(client.batches.created) == 1  # picked up, not paid for twice
+    assert j2.pending_scores(stories, 1) == 0
+
+
+def test_batch_refusal_is_a_failure_not_cached(tmp_path):
+    client = FakeClient(stop_reason="refusal")
+    j = Judge(client, persona="P", cache_path=tmp_path / "v.jsonl", sleep=lambda s: None)
+    stories = _stories(tmp_path)
+    j.score_all(stories, batch=True)
+    assert len(j.usage.failures) == 2
+    assert j.pending_scores(stories, 1) == 2
+
+
+def test_duplicate_stories_are_judged_once(tmp_path):
+    f = tmp_path / "s.jsonl"
+    f.write_text(json.dumps({"prompt": "moon", "story": "same", "sample": 0}))
+    stories = load_stories([f"x={f}", f"y={f}"])
+    client = FakeClient()
+    Judge(client, persona="P", cache_path=tmp_path / "v.jsonl").score_all(stories)
+    assert len(client.calls) == 1
+
+
+def test_estimate_cost_batch_is_half():
+    from rosetta_bone.storyteller.judge.judge import estimate_cost
+
+    full = estimate_cost("claude-opus-5-5", 100)
+    assert full is not None and 1.0 < full < 4.0
+    assert abs(estimate_cost("claude-opus-5-5", 100, batch=True) * 2 - full) < 1e-9
+    assert estimate_cost("unknown-model", 1) is None
