@@ -118,8 +118,23 @@ The roadmap covers the same ground in more detail, and the roadmap decisions abo
 | `src-proscript` | proScript (Allen AI) | **Undecided** |  |
 | `src-virtualhome` | VirtualHome activity programs | **Undecided** |  |
 
+## Cloud training budget on Northflank (section 07)
+
+Added to the review page on 2026-12-09 at 04:42 UTC. All costs are estimates made before any cloud run was timed (A100 80GB at about $2.20 an hour all-in, about 0.6 GPU hours per run on the 314-story corpus). The calibration run exists to replace them with a measurement, and the other lines are to be re-priced from it.
+
+| Id | Item | Runs | Estimate | Decision | Note |
+| --- | --- | --- | --- | --- | --- |
+| `nf-calibrate` | One timed run that reproduces v11 | 1 | ~$4 | **Approved** | Approved in the project chat on 2026-12-09 at 04:46 UTC: "I approve the $4 calibration run. Approved! Start now" |
+| `nf-seeds` | Repeat runs to measure the noise | 10 | ~$31 | **Undecided** |  |
+| `nf-sweep` | Hyperparameter sweep, 24 runs side by side | 24 | ~$93 | **Undecided** |  |
+| `nf-ablations` | Four corpus variants, three runs each | 12 | ~$54 | **Undecided** |  |
+| `nf-scale` | The 2,500-story corpus, with a learning curve | 8 | ~$100 | **Undecided** | About $60 of this is the generation cost already approved as `rm-scale`. |
+| `nf-base-models` | Four other base models | 8 | ~$43 | **Undecided** |  |
+| `nf-scale-10k` | A 10,000-story corpus | 3 | ~$281 | **Undecided** |  |
+
 ## Open points
 
 - `rm-train-config` was first marked Clarify, then approved. It should land before `rm-scale`.
 - `rm-second-model` is undecided. The roadmap holds it until the baseline results are in.
 - `rm-new-sources` cannot start until at least one source in section 05 is approved.
+- Only `nf-calibrate` is approved for cloud spending. No other paid Northflank run may start until its line is approved.
