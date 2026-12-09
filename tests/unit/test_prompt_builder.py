@@ -112,3 +112,20 @@ def test_build_messages_reality_goes_in_user_block_only():
     assert "<reality>\nWhat the human is really doing: packing.\n</reality>" in user
     assert "never explain it in the dog's voice" in user
     assert user.endswith("Return JSON only.")
+
+
+def test_system_block_without_chunks_omits_pillars_and_grounding():
+    block = build_system_block({})
+    assert "<persona>" in block
+    assert "<contract>" in block
+    for tag in ("<science>", "<style>", "<behavior>"):
+        assert tag not in block
+    assert "Ground the story strictly" not in block
+    assert '{"instruction": "...", "story": "..."}' in block
+
+
+def test_messages_without_chunks_keep_the_user_turn():
+    msgs = build_messages({}, stimulus="the mailman arriving", angle="a", form="diary", variation=0)
+    assert msgs[1]["content"] == build_messages(
+        _ok_chunks(), stimulus="the mailman arriving", angle="a", form="diary", variation=0,
+    )[1]["content"]
