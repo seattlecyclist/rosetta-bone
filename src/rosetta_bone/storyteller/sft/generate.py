@@ -87,6 +87,7 @@ def plan_batch(
     model: str,
     phase: str,
     persona_module: str | None = None,
+    reality_fn: Callable[[str, int], str | None] | None = None,
 ) -> BatchPlan:
     """Plan one batch from (stimulus, embed_query, variation, form, modality) tuples.
 
@@ -97,6 +98,10 @@ def plan_batch(
     `custom_id` is `{phase}__{slug(stimulus)}__a{angle_idx}__v{var_idx}`
     where `angle_idx` is a small integer assigned in first-seen order
     per stimulus (so different stimuli can reuse `a0`).
+
+    `reality_fn(stimulus, variation)` optionally returns a human-side
+    truth block for the request (household events). None, or a None
+    return, leaves the request exactly as before.
     """
     chunk_cache: dict[tuple[str, str | None], dict[Pillar, Chunk]] = {}
     angle_idx_per_stim: dict[str, dict[str, int]] = {}
@@ -117,6 +122,7 @@ def plan_batch(
             form=form,
             variation=variation,
             persona_module=persona_module,
+            reality=reality_fn(stimulus, variation) if reality_fn else None,
         )
         sep = _CUSTOM_ID_SEP
         requests.append(BatchRequest(

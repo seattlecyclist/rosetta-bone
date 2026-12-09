@@ -90,3 +90,24 @@ def test_render_reality_lists_numbered_steps():
     assert "\n1. a\n2. b\n3. c\n4. d\n" in text
     assert "What the dog fixates on: the suitcase." in text
     assert text.endswith("What reaches the dog first: It smells of the closet.")
+
+
+def test_reality_selector_rotates_by_variation_and_skips_unrelated():
+    from rosetta_bone.storyteller.sft.household import reality_selector
+
+    a = _event(id="a", event="event a", related_stimuli=["the doorbell ringing"])
+    b = _event(id="b", event="event b", related_stimuli=["the doorbell ringing"])
+    select = reality_selector([a, b])
+    assert "event a" in select("the doorbell ringing", 0)
+    assert "event b" in select("the doorbell ringing", 1)
+    assert "event a" in select("the doorbell ringing", 2)
+    assert select("a squirrel on the fence", 0) is None
+
+
+def test_default_set_attaches_to_real_stimuli():
+    from rosetta_bone.storyteller.sft.household import reality_selector
+
+    select = reality_selector(load_household_events(DEFAULT))
+    stimuli = load_stimuli(Path("config/stimuli.yaml"))
+    hits = [s.prompt for s in stimuli if select(s.prompt, 0)]
+    assert len(hits) >= 20

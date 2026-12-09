@@ -5,15 +5,16 @@ plus the object a dog would fixate on and the first smell or sound
 that reaches it. Stories get funnier when the dog's theory sits
 against a fixed truth instead of one Claude invents per request.
 
-This module only loads and validates the data and renders it as a
-plain-text block. Wiring the block into generation requests is left
-to the prompt builder, so the strict-context contract stays in one
-place.
+This module loads and validates the data, renders an event as a
+plain-text block, and picks the event for a request. The block reaches
+Claude through prompt_builder.build_messages(reality=...), enabled by
+`sft generate --household config/household_events.yaml`.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
@@ -97,6 +98,26 @@ def by_stimulus(events: list[HouseholdEvent]) -> dict[str, list[HouseholdEvent]]
         for s in e.related_stimuli:
             out.setdefault(s, []).append(e)
     return out
+
+
+def reality_selector(
+    events: list[HouseholdEvent],
+) -> Callable[[str, int], str | None]:
+    """Build a `reality_fn` for sft/generate.py:plan_batch.
+
+    A stimulus with related events gets one of them per request,
+    rotating by variation index so the choice is deterministic and
+    spread evenly. A stimulus with none gets None (unchanged request).
+    """
+    index = by_stimulus(events)
+
+    def select(stimulus: str, variation: int) -> str | None:
+        related = index.get(stimulus)
+        if not related:
+            return None
+        return render_reality(related[variation % len(related)])
+
+    return select
 
 
 def render_reality(event: HouseholdEvent) -> str:
