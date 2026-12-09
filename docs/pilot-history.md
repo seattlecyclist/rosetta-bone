@@ -1471,3 +1471,25 @@ with and one without the pillars, and judged.
 ### Artifacts
 
 - Full record: [`docs/evals/2026-12-09-pillar-ablation/`](evals/2026-12-09-pillar-ablation/README.md)
+
+## Persona drift over a long conversation (2026-12-09)
+
+No training. Does the dog voice slip back to the model's normal way of talking as a conversation fills the context? A scripted 40-turn chat, run 5 times per system, with story probes at turns 1, 10, 20, 30 and 40 scored by the unchanged judge.
+
+| System | Turn 1 | Turn 40 | All 25 |
+|---|---|---|---|
+| Sonnet 5.5 + persona | 8.8 | 8.6 | 8.76 |
+| v11 iter 1,000, no prompt | 5.6 | 4.4 | 5.08 |
+| Llama 3.1 8B + persona | 4.6 | 3.2 | 3.84 |
+| Llama + persona re-sent every 5 turns | 4.6 | 3.2 | 3.80 |
+| v11 iter 1,000 + persona | 5.2 | 1.6 | 2.76 |
+
+### Findings
+
+- Drift is real for 8B models and negligible for Sonnet with the persona prompt.
+- The adapter stays about a point ahead of prompted Llama, but it drifts just as fast. v11 was trained on single stories, so long chats need multi-turn training data.
+- Re-sending the persona doesn't help Llama. Adding the persona to the adapter breaks it.
+
+### Artifacts
+
+- Full record: [`docs/evals/2026-12-09-persona-drift/`](evals/2026-12-09-persona-drift/README.md)
