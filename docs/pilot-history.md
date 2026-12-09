@@ -1435,3 +1435,39 @@ about the following stimulus" instruction: iter 200 4.36 → 4.72, iter
 - Old-prompt arms: `data/judge/scores-f96bfa4ee9.json`
 - Blind pairs: `data/judge/pairs-4add20132e.json`
 - Generator: `scripts/generate_samples.py`
+
+---
+
+## Eval — pillar ablation (2026-12-09)
+
+### What changed
+
+No training. A new `sft generate --no-retrieval` flag (commit
+`d8e6994`) sends the persona, a contract without the grounding rules,
+and the angle, with no science, style or behavior passages. Two
+120-request corpora were generated from identical stimulus tuples, one
+with and one without the pillars, and judged.
+
+- **Teacher:** `claude-sonnet-4-6` (unchanged from v11)
+- **Persona:** v11 persona (unchanged)
+- **Judge:** `claude-opus-5-5`, effort medium, rubric `2026-12-09.1`
+
+### Results
+
+| Corpus       | Stories | Overall | ±95% | Humor | Glitch | Modes/story | Teacher cost |
+|--------------|---------|---------|------|-------|--------|-------------|--------------|
+| No pillars   | 120     | 8.18    | 0.11 | 4.03  | 1%     | 3.08        | $0.62        |
+| With pillars | 118     | 8.08    | 0.14 | 3.98  | 3%     | 2.98        | $0.88        |
+
+### Findings
+
+- The pillars make no measurable difference to how the stories read,
+  and slightly reduce vocabulary variety. This confirms the v7 and
+  v11 readings: the persona steers the stories, the retrieved passages
+  do not.
+- New material from the reassessment's section 05 should feed angles,
+  stimuli or household events, not retrieval.
+
+### Artifacts
+
+- Full record: [`docs/evals/2026-12-09-pillar-ablation/`](evals/2026-12-09-pillar-ablation/README.md)
