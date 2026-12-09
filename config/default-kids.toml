@@ -35,12 +35,23 @@ batch_size_max = 10000
 
 [train]
 base_model = "mlx-community/Meta-Llama-3.1-8B-Instruct-4bit"
+# LoRA settings below are written to an mlx-lm --config file at train
+# time and checked against mlx-lm's adapter_config.json afterwards.
+# alpha follows the PEFT convention: mlx-lm scale = alpha / rank.
+# These values reproduce what v1-v11 and kids-v1 actually trained with
+# (mlx-lm defaults: rank 8, scale 20.0, every linear layer in the top 8
+# blocks, plain Adam, loss on prompt and answer). Change one at a time.
 rank = 8
-alpha = 16.0
+alpha = 160.0
 iters = 1000
 batch_size = 4
 learning_rate = 1e-5
-target_modules = ["q_proj", "v_proj"]
+target_modules = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+dropout = 0.0
+num_layers = 8
+max_seq_length = 1024
+optimizer = "adam"
+mask_prompt = false
 
 # Slightly cooler than the adult [infer] (0.85). Kids stories benefit
 # from less surprise and simpler sentences; cap tokens lower because

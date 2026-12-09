@@ -40,6 +40,14 @@ class Train:
     batch_size: int
     learning_rate: float
     target_modules: tuple[str, ...]
+    # Passed to mlx-lm since rm-train-config. Defaults match what every
+    # adapter up to v11 was actually trained with, so an older config
+    # file without these keys keeps behaving the same.
+    dropout: float = 0.0
+    num_layers: int = 8
+    max_seq_length: int = 1024
+    optimizer: str = "adam"
+    mask_prompt: bool = False
 
 
 @dataclass(frozen=True)

@@ -1308,3 +1308,32 @@ Within the $1-2 budget the planning doc estimated.
   behaviour as the adult product. Tag the science chunks at
   ingest-time as a separate cleanup ticket — not specific to
   kids-v1.
+
+---
+
+## Correction (2026-12-09): the LoRA settings every pilot actually used
+
+The "Rank / alpha 8 / 16.0" rows above, and the `rank` / `alpha` in
+every adapter's `metadata.json`, record what `config/default.toml`
+said, not what training did. Until rm-train-config, the train wrapper
+never passed rank, alpha or `target_modules` to `mlx_lm.lora`, which
+only reads them from a `--config` file. Every adapter from v1 to v11,
+and kids-v1, trained with mlx-lm's defaults. Read from their
+`adapter_config.json` and `train.log`:
+
+| Setting           | Recorded       | Actually used                                |
+|-------------------|----------------|----------------------------------------------|
+| Rank              | 8              | 8                                            |
+| Alpha / scale     | alpha 16       | scale 20.0 (= alpha 160 in PEFT terms)       |
+| Target modules    | q_proj, v_proj | all 7 linear layers (q, k, v, o, gate, up, down) |
+| Layers            | top 8          | top 8                                        |
+| Optimiser         | "AdamW" (README) | Adam                                       |
+| Loss on prompt    | "masked" (code comment) | not masked (`mask_prompt` false)    |
+| Trainable params  |                | 5.243M (0.065% of 8B)                        |
+
+`config/default.toml` and `default-kids.toml` now state those values,
+so the next run trains the same way as v11 and any change is a
+deliberate, single-variable one. `train` writes
+`mlx_lora_config.yaml` into the adapter folder, records both what it
+asked for and what mlx-lm reports in `metadata.json`, and prints a
+warning if they differ.
