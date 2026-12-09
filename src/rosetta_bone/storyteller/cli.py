@@ -139,6 +139,10 @@ def embed_cmd(
 sft_app = typer.Typer(help="SFT-pair generation pipeline", no_args_is_help=True)
 app.add_typer(sft_app, name="sft")
 
+from rosetta_bone.storyteller.judge.cli import judge_app  # noqa: E402
+
+app.add_typer(judge_app, name="judge")
+
 
 @sft_app.command("generate")
 def sft_generate(
