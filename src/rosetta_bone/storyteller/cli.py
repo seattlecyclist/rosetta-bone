@@ -342,8 +342,19 @@ def train_cmd(
     from datetime import UTC, datetime
 
     from rosetta_bone.common.jsonl import iter_jsonl
+    from rosetta_bone.storyteller.train.lora import (
+        LoraSettings,
+        check_adapter_config,
+        train,
+    )
 
     cfg = load_config(config_path)
+    try:
+        lora_settings = LoraSettings.from_train_config(cfg.train)
+        lora_settings.keys  # noqa: B018 - validate target_modules before a long run
+    except ValueError as e:
+        typer.echo(f"Bad [train] config: {e}", err=True)
+        raise typer.Exit(code=2) from e
     train_path = cfg.paths.sft_dir / "train.jsonl"
     valid_path = cfg.paths.sft_dir / "valid.jsonl"
 
@@ -373,20 +384,28 @@ def train_cmd(
 
     remote_info: dict | None = None
     started = time.monotonic()
+    mismatches: list[str]
     if remote:
         if cfg.train.remote is None:
             typer.echo("No [train.remote] section in config; cannot use --remote.", err=True)
             raise typer.Exit(code=2)
+        if lora_settings.mask_prompt:
+            typer.echo(
+                "train.mask_prompt is true, but the RunPod trainer always trains on "
+                "the whole conversation; set it false or train locally.", err=True,
+            )
+            raise typer.Exit(code=2)
         from rosetta_bone.storyteller.train.remote.orchestrator import remote_train
         hyperparams = {
-            "rank": cfg.train.rank,
-            "alpha": cfg.train.alpha,
+            "rank": lora_settings.rank,
+            "alpha": lora_settings.alpha,
+            "dropout": lora_settings.dropout,
             "iters": iters,
             "batch_size": effective,
             "learning_rate": cfg.train.learning_rate,
-            "target_modules": list(cfg.train.target_modules),
-            "num_layers": 8,
-            "max_seq_length": 1024,
+            "target_modules": list(lora_settings.target_modules),
+            "num_layers": lora_settings.num_layers,
+            "max_seq_length": lora_settings.max_seq_length,
         }
         result = remote_train(
             remote_cfg=cfg.train.remote,
@@ -401,21 +420,40 @@ def train_cmd(
             "pod_seconds": round(result.pod_seconds, 2),
             "short_circuit": result.short_circuit,
         }
+        duration_s = time.monotonic() - started
+        # The converted adapter_config.json records only the LoRA shape
+        # (PEFT trains with its own optimiser and sequence handling), so
+        # check just those fields.
+        lora_fields = (
+            "lora_parameters.rank", "lora_parameters.scale",
+            "lora_parameters.dropout", "lora_parameters.keys", "num_layers",
+        )
+        mismatches = [
+            m for m in check_adapter_config(lora_settings, versioned_dir)
+            if m.split(":", 1)[0] in lora_fields
+        ]
     else:
-        from rosetta_bone.storyteller.train.lora import train
         res = train(
             base_model=cfg.train.base_model,
             train_data=train_path,
             valid_data=valid_path,
             adapter_dir=versioned_dir,
-            rank=cfg.train.rank, alpha=cfg.train.alpha,
+            settings=lora_settings,
             iters=iters, batch_size=effective,
             learning_rate=cfg.train.learning_rate,
         )
+        duration_s = time.monotonic() - started
+
         if res.returncode != 0:
             # mlx-lm's own stderr already streamed live; nothing more to print.
             raise typer.Exit(code=res.returncode)
-    duration_s = time.monotonic() - started
+
+        # mlx-lm writes the settings it really used to adapter_config.json.
+        # Compare with what we asked for so a silently ignored setting (the
+        # pre-rm-train-config bug) can't happen again unnoticed.
+        mismatches = check_adapter_config(lora_settings, versioned_dir)
+    for m in mismatches:
+        typer.echo(f"WARNING: {m}", err=True)
 
     # Sidecar metadata so a future operator can answer "what data and
     # hyperparams produced this adapter?" without grepping shell history.
@@ -426,16 +464,28 @@ def train_cmd(
                 h.update(buf)
         return h.hexdigest()
 
+    def _mlx_used(adapter_dir: Path) -> dict | None:
+        p = adapter_dir / "adapter_config.json"
+        if not p.exists():
+            return None
+        c = json.loads(p.read_text())
+        return {k: c.get(k) for k in (
+            "lora_parameters", "num_layers", "optimizer", "max_seq_length",
+            "mask_prompt", "learning_rate", "batch_size", "iters", "fine_tune_type",
+        )}
+
     try:
         import mlx_lm
         mlx_lm_version = getattr(mlx_lm, "__version__", "unknown")
     except Exception:
         mlx_lm_version = "unknown"
 
-    # Token-volume accounting. mlx-lm masks the user turn from the loss
-    # and only fits to the assistant turn, so "training tokens" means
-    # the assistant text. effective_epochs = how many full passes over
-    # the corpus the training run made; tokens_seen = the rough
+    # Token-volume accounting. "Training tokens" here means the assistant
+    # text. Note mlx-lm only masks the user turn from the loss when
+    # train.mask_prompt is true; every adapter through v11 trained with
+    # it false, so the loss also covered the prompt.
+    # effective_epochs = how many full passes over the corpus the
+    # training run made; tokens_seen = the rough
     # number of assistant tokens the model saw a gradient update on.
     from rosetta_bone.storyteller.sft.stats import count_corpus_tokens
 
@@ -451,8 +501,11 @@ def train_cmd(
         "batch_size_requested": requested,
         "batch_size_effective": effective,
         "learning_rate": cfg.train.learning_rate,
-        "rank": cfg.train.rank,
-        "alpha": cfg.train.alpha,
+        # What we asked mlx-lm for (rank, alpha, scale, keys, ...).
+        **lora_settings.record(),
+        # What mlx-lm says it used, copied from its adapter_config.json.
+        "mlx_adapter_config": _mlx_used(versioned_dir),
+        "settings_match_mlx": not mismatches,
         "train_rows": n_train,
         "valid_rows": n_valid,
         "train_sha1": _sha1(train_path),

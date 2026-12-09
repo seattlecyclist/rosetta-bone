@@ -468,8 +468,10 @@ the persona, never the pillar chunks.
 │  Shells out to `python -m mlx_lm.lora --train ...`                  │
 │                                                                     │
 │  Base: mlx-community/Meta-Llama-3.1-8B-Instruct-4bit                │
-│  LoRA on top 8 transformer blocks; rank 8, alpha 16, AdamW.         │
-│  --grad-checkpoint + --max-seq-length 1024 to fit 32 GB.            │
+│  LoRA on all 7 linear layers of the top 8 blocks; rank 8, scale 20  │
+│  (alpha 160), Adam. Settings come from [train] in default.toml via  │
+│  an mlx-lm --config file, checked against adapter_config.json.      │
+│  --max-seq-length 1024 to fit 32 GB.                                │
 │                                                                     │
 │  Each iter samples a batch from train.jsonl, runs the chat-         │
 │  formatted prompt through base+LoRA, computes loss against the      │

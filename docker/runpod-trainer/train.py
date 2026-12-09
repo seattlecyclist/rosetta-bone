@@ -143,6 +143,7 @@ def _train(hyperparams: dict, base_model: str) -> None:
     target_modules = list(hyperparams.get("target_modules", ["q_proj", "v_proj"]))
     num_layers = int(hyperparams.get("num_layers", 8))
     max_seq_length = int(hyperparams.get("max_seq_length", 1024))
+    dropout = float(hyperparams.get("dropout", 0.0))
 
     print(f"[train] loading tokenizer + model: {base_model}", flush=True)
     tokenizer = AutoTokenizer.from_pretrained(base_model, token=_env("HF_TOKEN"))
@@ -170,6 +171,7 @@ def _train(hyperparams: dict, base_model: str) -> None:
         r=rank,
         lora_alpha=alpha,
         target_modules=target_modules,
+        lora_dropout=dropout,
         layers_to_transform=layers_to_transform,
         bias="none",
         task_type="CAUSAL_LM",
