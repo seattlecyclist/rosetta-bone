@@ -2,7 +2,7 @@
 
 A record of the owner's decisions on the Rosetta Bone reassessment, read from the review page on 2026-12-09 at 04:01 UTC. Each item on that page had Approve, Reject and Clarify controls and an optional note. Notes are copied verbatim.
 
-Totals for the roadmap: 15 approved, 2 rejected, 1 to clarify, 1 undecided. No decisions were recorded on the recommendations (section 04) or on the individual sources (section 05), so those are listed as undecided.
+Totals for the roadmap: 16 approved, 2 rejected, 1 undecided. No decisions were recorded on the recommendations (section 04) or on the individual sources (section 05), so those are listed as undecided.
 
 ## Roadmap (section 06)
 
@@ -28,7 +28,7 @@ Totals for the roadmap: 15 approved, 2 rejected, 1 to clarify, 1 undecided. No d
 | --- | --- | --- | --- |
 | `rm-dedup` | Deduplicate on story text, not instruction text | **Approved** |  |
 | `rm-prompt-match` | Make the inference prompt match training | **Approved** |  |
-| `rm-train-config` | Send the real hyperparameters to MLX | **Clarify** | What’s this? |
+| `rm-train-config` | Send the real hyperparameters to MLX | **Approved** | What’s this? (asked on the page; approved in the project chat on 2026-12-09 at 04:16 UTC after the answer) |
 | `rm-ci` | Add CI for the unit tests | **Rejected** |  |
 | `rm-runpod` | Rebase the RunPod training branch | **Approved** |  |
 
@@ -120,6 +120,6 @@ The roadmap covers the same ground in more detail, and the roadmap decisions abo
 
 ## Open points
 
-- `rm-train-config` is marked Clarify with the note above. It is on hold until answered.
+- `rm-train-config` was first marked Clarify, then approved. It should land before `rm-scale`.
 - `rm-second-model` is undecided. The roadmap holds it until the baseline results are in.
 - `rm-new-sources` cannot start until at least one source in section 05 is approved.
