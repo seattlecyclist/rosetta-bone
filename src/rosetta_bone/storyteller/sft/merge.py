@@ -6,6 +6,10 @@
   above `near_dup_threshold`). Earlier versions hashed the instruction
   instead, which threw away distinct stories whose one-line instructions
   happened to match (54 of 360 in the v9 batch).
+- If `stimuli_path` is given, replace Claude's free-form instruction with
+  the canonical `format_instruction(stimulus, form)` so the trained model
+  sees the same user turn at training and inference time. The stimulus is
+  recovered from each row's custom_id.
 - Split 90/10 (configurable, seeded) into train/valid.
 - Compute a 5-gram grounding stat against the science chunk for the merge
   log; warn if average ratio falls below 30%.
@@ -23,6 +27,9 @@ from pathlib import Path
 from rosetta_bone.common.jsonl import iter_jsonl, write_all
 from rosetta_bone.common.logging import get_logger
 from rosetta_bone.storyteller.sft.cost import Usage, sum_usage
+from rosetta_bone.storyteller.sft.generate import _custom_id_parts, _slug
+from rosetta_bone.storyteller.sft.prompt_builder import format_instruction
+from rosetta_bone.storyteller.sft.stimuli import load_stimuli
 
 _log = get_logger(__name__)
 
@@ -42,6 +49,11 @@ class MergeStats:
     # Kept stories whose instruction text matches another kept story's.
     # Informational: these were dropped by the old instruction-hash dedup.
     shared_instruction: int = 0
+    # Instructions rewritten to the canonical template / rows left as-is
+    # because their custom_id did not match a stimulus. Zero when merge runs
+    # without stimuli_path.
+    canonical_instructions: int = 0
+    unattributed: int = 0
 
 
 def parse_assistant_json(text: str) -> dict | None:
@@ -139,6 +151,18 @@ def grounding_5gram_ratio(story: str, science_text: str) -> float:
     return len(sg & cg) / len(sg)
 
 
+def _instruction_lookup(stimuli_path: Path):
+    """custom_id -> canonical instruction, or None when it can't be attributed."""
+    by_slug = {_slug(s.prompt): format_instruction(s.prompt, s.form)
+               for s in load_stimuli(stimuli_path)}
+
+    def lookup(custom_id: str) -> str | None:
+        parts = _custom_id_parts(custom_id)
+        return by_slug.get(parts[1]) if parts else None
+
+    return lookup
+
+
 def merge(
     *,
     batches_dir: Path,
@@ -147,7 +171,9 @@ def merge(
     valid_fraction: float = 0.1,
     seed: int = 1337,
     near_dup_threshold: float = DEFAULT_NEAR_DUP_THRESHOLD,
+    stimuli_path: Path | None = None,
 ) -> MergeStats:
+    instr_for = _instruction_lookup(stimuli_path) if stimuli_path else None
     rows: list[dict] = []
     deduper = StoryDeduper(near_dup_threshold)
     dropped = 0
@@ -164,6 +190,7 @@ def merge(
                 dropped += 1
                 continue
             if deduper.add(parsed["story"]):
+                parsed["custom_id"] = row.get("custom_id", "")
                 rows.append(parsed)
 
     instr_counts: dict[str, int] = {}
@@ -171,6 +198,22 @@ def merge(
         k = _hash_text(p["instruction"])
         instr_counts[k] = instr_counts.get(k, 0) + 1
     shared_instruction = sum(c for c in instr_counts.values() if c > 1)
+
+    canonical = unattributed = 0
+    if instr_for is not None:
+        for p in rows:
+            new = instr_for(p["custom_id"])
+            if new is None:
+                unattributed += 1
+            else:
+                p["instruction"] = new
+                canonical += 1
+        if unattributed:
+            _log.warning(
+                "merge_unattributed_rows",
+                n=unattributed,
+                hint="custom_id did not match any stimulus; check --stimuli",
+            )
 
     rng = random.Random(seed)
     rng.shuffle(rows)
@@ -192,6 +235,8 @@ def merge(
         deduped=deduper.n_exact + deduper.n_near,
         dropped_invalid=dropped,
         shared_instruction=shared_instruction,
+        canonical_instructions=canonical,
+        unattributed=unattributed,
     )
     totals = sum_usage(usages) if usages else None
     _log.info(

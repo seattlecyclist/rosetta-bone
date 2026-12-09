@@ -6,13 +6,12 @@ from pathlib import Path
 
 from rosetta_bone.common.config import load_config
 from rosetta_bone.storyteller.infer.model import load
+from rosetta_bone.storyteller.sft.prompt_builder import format_instruction
 
 
 def _format_prompt(stimulus: str, form: str = "diary") -> str:
-    return (
-        f"Write a {form} entry from a dog's first-person sensory point of view "
-        f"about the following stimulus: {stimulus}."
-    )
+    """Same wording the training instructions use (see format_instruction)."""
+    return format_instruction(stimulus, form)
 
 
 def generate(
