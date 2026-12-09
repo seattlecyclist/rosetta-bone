@@ -6,6 +6,10 @@ Sequences the four stages:
     R3. pod runs train.py; we poll and stream logs back at the end
     R4. download PEFT adapter from R2; convert to mlx-lm format
 
+The fal backend skips R2 entirely: the dataset and the adapter travel
+through fal's own file storage (see fal_backend.py), so there is no
+content-addressed short-circuit for it.
+
 If R2 already has the target adapter (content-addressed by data +
 hyperparams + base model), we skip straight to R4. Re-running with
 the same inputs is therefore free.
@@ -90,6 +94,7 @@ def remote_train(
     storage: StorageProtocol | None = None,
     runpod_client: RunPodProtocol | None = None,
     backend: str | None = None,
+    fal_trainer: Any | None = None,
 ) -> RemoteResult:
     """Run one LoRA fine-tune remotely and land the converted adapter locally.
 
@@ -99,8 +104,15 @@ def remote_train(
     instances configured from `remote_cfg` + env.
     """
     backend = (backend or remote_cfg.backend).lower()
-    if backend not in ("runpod", "northflank"):
-        raise ValueError(f"unknown remote backend {backend!r}; use runpod or northflank")
+    if backend not in ("runpod", "northflank", "fal"):
+        raise ValueError(
+            f"unknown remote backend {backend!r}; use runpod, northflank or fal",
+        )
+    if backend == "fal":
+        return _remote_train_fal(
+            remote_cfg=remote_cfg, train_path=train_path, valid_path=valid_path,
+            adapter_dir=adapter_dir, hyperparams=hyperparams, fal_trainer=fal_trainer,
+        )
     gpu_type = remote_cfg.gpu_type
     if backend == "northflank":
         if remote_cfg.northflank is None:
@@ -213,6 +225,54 @@ def remote_train(
         pod_seconds=pod_seconds,
         short_circuit=short_circuit,
         backend=backend,
+    )
+
+
+def _remote_train_fal(
+    *,
+    remote_cfg: RemoteTrain,
+    train_path: Path,
+    valid_path: Path,
+    adapter_dir: Path,
+    hyperparams: dict[str, Any],
+    fal_trainer: Any | None,
+) -> RemoteResult:
+    from rosetta_bone.common.config import FalTrain
+    from rosetta_bone.storyteller.train.remote.fal_backend import FalError, FalTrainer
+
+    fal_cfg = remote_cfg.fal or FalTrain()
+    trainer = fal_trainer or FalTrainer(fal_cfg)
+    train_sha = _sha1(train_path)
+    valid_sha = _sha1(valid_path)
+    key = adapter_key(
+        train_sha1=train_sha, valid_sha1=valid_sha,
+        base_model=remote_cfg.base_model, hyperparams=hyperparams,
+    )
+    run = trainer.run(
+        train_path=train_path, valid_path=valid_path,
+        base_model=remote_cfg.base_model, hyperparams=hyperparams,
+        timeout_seconds=fal_cfg.timeout_seconds,
+    )
+    with tempfile.TemporaryDirectory(prefix="rb-remote-peft-") as tmp_str:
+        tmp = Path(tmp_str)
+        if trainer.download_adapter(run.adapter_url, tmp) == 0:
+            raise FalError(f"fal request {run.request_id} returned an empty adapter")
+        adapter_dir.mkdir(parents=True, exist_ok=True)
+        peft_to_mlx(tmp, adapter_dir)
+        for extra in ("train.log", "trainer_info.json"):
+            if (tmp / extra).exists():
+                (adapter_dir / extra).write_bytes((tmp / extra).read_bytes())
+    return RemoteResult(
+        adapter_dir=adapter_dir,
+        adapter_key=key,
+        train_sha1=train_sha,
+        valid_sha1=valid_sha,
+        pod_id=run.request_id,
+        gpu_type=fal_cfg.gpu_type,
+        image="fal:" + trainer.app_id,
+        pod_seconds=run.seconds,
+        short_circuit=False,
+        backend="fal",
     )
 
 

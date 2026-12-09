@@ -70,8 +70,12 @@ def ingest_inspect_cmd(
     import json as _json
 
     from rosetta_bone.storyteller.ingest.inspect import (
-        format_behavior, format_science, format_style,
-        summarize_behavior, summarize_science, summarize_style,
+        format_behavior,
+        format_science,
+        format_style,
+        summarize_behavior,
+        summarize_science,
+        summarize_style,
     )
 
     cfg = load_config(config_path)
@@ -365,11 +369,12 @@ def train_cmd(
         False, "--remote/--local",
         help="Run training in the cloud (--remote) or locally via mlx-lm (--local, default). "
              "Remote requires a train.remote config section + R2_* and HF_TOKEN env vars, plus "
-             "RUNPOD_API_KEY or NORTHFLANK_API_TOKEN for the chosen backend.",
+             "RUNPOD_API_KEY or NORTHFLANK_API_TOKEN for the chosen backend. "
+             "The fal backend needs only FAL_KEY and an HF_TOKEN secret on fal.",
     ),
     backend: str | None = typer.Option(
         None, "--backend",
-        help="Remote backend: runpod or northflank (implies --remote). "
+        help="Remote backend: runpod, northflank or fal (implies --remote). "
              "Defaults to the backend key under train.remote in the config.",
     ),
     config_path: Path = typer.Option(Path("config/default.toml"), "--config"),

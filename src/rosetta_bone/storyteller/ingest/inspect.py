@@ -185,7 +185,7 @@ def format_science(s: ScienceSummary, show: int) -> str:
     lines = [
         f"science: {len(s.papers)} papers, {mb:.1f} MB on disk",
         f"  year range: {yr_min} .. {yr_med} (median) .. {yr_max}",
-        f"  topic buckets (title keyword match):",
+        "  topic buckets (title keyword match):",
         f"    smell:   {s.bucket_counts['smell']:>4}",
         f"    hearing: {s.bucket_counts['hearing']:>4}",
         f"    other:   {s.bucket_counts['other']:>4}",
@@ -209,7 +209,7 @@ def format_style(s: StyleSummary, show: int) -> str:
     lines = [
         f"style: {len(s.books)} books, {total_bytes / 1024:.1f} KB on disk",
         "",
-        f"  books:",
+        "  books:",
     ]
     for b in s.books[:show]:
         kb = b.bytes // 1024
@@ -223,7 +223,7 @@ def format_behavior(s: BehaviorSummary, show: int) -> str:
     lines = [
         f"behavior: {s.total_rows} rows from pawgaze.jsonl",
         "",
-        f"  top categories:",
+        "  top categories:",
     ]
     for cat, n in list(s.category_counts.items())[:show]:
         lines.append(f"    {n:>5}  {cat}")

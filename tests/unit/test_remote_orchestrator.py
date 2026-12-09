@@ -404,3 +404,52 @@ def test_unknown_backend_is_rejected(tmp_path, remote_cfg, datasets):
             adapter_dir=tmp_path / "out", hyperparams=HP,
             storage=FakeStorage(), runpod_client=FakeRunPod(), backend="lambda",
         )
+
+
+class FakeFalTrainer:
+    """Stands in for FalTrainer: 'trains' by handing back a prebuilt PEFT dir."""
+
+    app_id = "me/rb-trainer"
+
+    def __init__(self, peft_dir: Path) -> None:
+        self.peft_dir = peft_dir
+        self.runs: list[dict] = []
+
+    def run(self, **kw):  # type: ignore[no-untyped-def]
+        from rosetta_bone.storyteller.train.remote.fal_backend import FalRun
+        self.runs.append(kw)
+        return FalRun(request_id="req-1", seconds=12.0, adapter_url="https://cdn/x.tgz",
+                      duration_seconds=10.0)
+
+    def download_adapter(self, url: str, dest: Path) -> int:
+        n = 0
+        for p in self.peft_dir.iterdir():
+            (dest / p.name).write_bytes(p.read_bytes())
+            n += 1
+        (dest / "train.log").write_text("step 1 loss 2.0\n")
+        return n + 1
+
+
+def test_fal_backend_needs_no_storage_and_converts(tmp_path, remote_cfg, datasets):
+    from rosetta_bone.common.config import FalTrain
+    train, valid = datasets
+    cfg = RemoteTrain(**{**remote_cfg.__dict__, "fal": FalTrain(app_id="me/rb-trainer",
+                                                                timeout_seconds=900)})
+    fake = FakeFalTrainer(_make_peft_dir(tmp_path))
+    out = tmp_path / "out"
+    result = remote_train(
+        remote_cfg=cfg, train_path=train, valid_path=valid, adapter_dir=out,
+        hyperparams=HP, backend="fal", fal_trainer=fake,
+        storage=None, runpod_client=None,
+    )
+    assert result.backend == "fal"
+    assert result.pod_id == "req-1"
+    assert result.gpu_type == "H100"
+    assert result.image == "fal:me/rb-trainer"
+    assert not result.short_circuit
+    assert fake.runs[0]["timeout_seconds"] == 900
+    assert fake.runs[0]["base_model"] == cfg.base_model
+    assert fake.runs[0]["hyperparams"] == HP
+    assert (out / "adapters.safetensors").exists()
+    assert (out / "adapter_config.json").exists()
+    assert (out / "train.log").read_text().startswith("step 1")

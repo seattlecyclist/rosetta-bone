@@ -79,6 +79,63 @@ The same report is auto-printed at the end of every successful
 `train` run, so usually you don't need to invoke `train-inspect`
 manually — only when you want to revisit an old run.
 
+## Remote training on fal (`--backend fal`)
+
+The same `_train()` from `docker/runpod-trainer/train.py` runs as a fal
+serverless app on an H100 (`docker/runpod-trainer/fal_app.py`). The
+dataset and the adapter travel through fal's own file storage, so this
+path needs **no R2 bucket, no trainer image and no Northflank or RunPod
+account**: just a fal key and a Hugging Face token with Llama 3.1 access.
+The returned PEFT adapter goes through the same mlx-lm converter.
+
+### One-time setup
+
+1. **Serverless access.** fal approves deploying your own apps per
+   account. Check or request it at
+   <https://fal.ai/dashboard/serverless-get-started>. Without it the
+   deploy below fails.
+2. **Key and client.** `export FAL_KEY=$(fai-key)` in each shell, and
+   `uv sync --extra fal` for the Python client.
+3. **HF token as a fal secret** (read by the app as `HF_TOKEN`):
+
+   ```sh
+   uvx --python 3.12 --from 'fal==1.86.0' fal secrets set HF_TOKEN=<token>
+   ```
+
+4. **Deploy the trainer app** (again after any change to `train.py` or
+   `fal_app.py`):
+
+   ```sh
+   uvx --python 3.12 --from 'fal==1.86.0' fal deploy docker/runpod-trainer/fal_app.py::RbTrainer
+   ```
+
+   It prints the endpoint, `<fal-user>/rb-trainer`. Put it in
+   `train.remote.fal.app_id`, or `export FAL_TRAINER_APP=<fal-user>/rb-trainer`.
+
+### Runs
+
+```sh
+export FAL_KEY=$(fai-key) FAL_TRAINER_APP=<fal-user>/rb-trainer
+uv run rosetta-storyteller train --backend fal --iters 20     # smoke test
+uv run rosetta-storyteller train --backend fal --iters 2000
+```
+
+Log lines stream back prefixed `[fal]`. `metadata.json` records
+`remote.backend = "fal"` and the fal request id as `pod_id`; `train.log`
+and `trainer_info.json` (with the in-runner training seconds) land in the
+adapter directory.
+
+### Cost and limits
+
+H100 list price $4.50/h, billed per second while the runner is up
+(image build and pull are not billed). The app allows one runner, turns
+off fal's automatic retries (a retry would bill a second run), keeps the
+runner 30 s after the request, and stops any request at 2 h ($9). The
+client cancels the request after `train.remote.fal.timeout_seconds`
+(default 3600) or on Ctrl-C. The base model is cached on fal's `/data`
+volume after the first run, so later runs skip the 16 GB download.
+Uploaded corpus files get unguessable but public fal CDN URLs.
+
 ## Remote training on Northflank (default backend)
 
 `train --remote` runs on Northflank unless `train.remote.backend` says
