@@ -1337,3 +1337,99 @@ deliberate, single-variable one. `train` writes
 `mlx_lora_config.yaml` into the adapter folder, records both what it
 asked for and what mlx-lm reports in `metadata.json`, and prints a
 warning if they differ.
+
+---
+
+## Eval — v11 checkpoint sweep and prompted baselines (2026-12-09)
+
+### What changed
+
+No training. The first judged evaluation: v11 scored at four saved
+checkpoints, against three prompted baselines, all through
+`judge score` (rubric v1, `claude-opus-5-5`, effort medium).
+
+- **Samples:** 5 per prompt over the 10 prompts in
+  `config/eval_prompts.yaml` (5 trained, 5 novel), 50 stories per
+  system, written by `scripts/generate_samples.py`.
+- **Instruction:** every system got the post-#13 instruction
+  ("Write a vignette from a dog's point of view about the moon.").
+- **v11 adapter:** `20260516T195645Z`, checkpoints 200, 600, 1,000 and
+  2,000 (2,000 is the shipped adapter). Sampling as in `[infer]`:
+  temperature 0.85, top_p 0.95, repetition penalty 1.05, 600 tokens.
+- **Prompted baselines:** the `PERSONA` text from `sft/persona.py` as
+  the system prompt, nothing else (no retrieval, no angle): plain
+  Llama 3.1 8B 4-bit with the same sampling, Sonnet 5.5 and Opus 5.5
+  at their defaults.
+- **Base model:** `mlx-community/Meta-Llama-3.1-8B-Instruct-4bit` (unchanged)
+
+### Judge scores (`judge score`, overall 1 to 10)
+
+| System            | Overall | ±95% | Voice | Humor | Coherence | Glitch | Loop | Modes/story | Val loss |
+|-------------------|---------|------|-------|-------|-----------|--------|------|-------------|----------|
+| Opus 5.5 + persona   | 9.04 | 0.08 | 4.96 | 4.42 | 5.00 | 0%  | 0%  | 3.70 |       |
+| Sonnet 5.5 + persona | 8.70 | 0.15 | 4.94 | 4.14 | 4.94 | 0%  | 0%  | 3.66 |       |
+| v11 iter 1,000    | 5.20 | 0.31 | 3.68 | 2.54 | 3.02 | 24% | 30% | 2.34 | 1.781 |
+| Llama 8B + persona | 4.92 | 0.20 | 3.64 | 2.24 | 3.38 | 4%  | 18% | 1.80 |       |
+| v11 iter 600      | 4.84 | 0.23 | 3.60 | 2.40 | 2.92 | 18% | 54% | 2.10 | 1.614 |
+| v11 iter 200      | 4.72 | 0.24 | 3.48 | 2.36 | 2.82 | 12% | 48% | 2.04 | 1.529 |
+| v11 iter 2,000 (shipped) | 4.40 | 0.31 | 3.46 | 2.52 | 2.68 | 58% | 44% | 2.52 | 2.862 |
+
+Glitch and loop are the share of stories with any glitch text or a
+mild-or-severe repetition loop. The code caps overall at 5 for a glitch
+and 3 for a severe loop.
+
+Blind pairs (`judge compare`, both orders): **v11 iter 1,000 beats
+prompted Llama in 65% of 50 pairs** (30 wins, 15 losses, 5 ties).
+
+Prompt fix (#13), same checkpoints with the old "sensory point of view
+about the following stimulus" instruction: iter 200 4.36 → 4.72, iter
+600 4.54 → 4.84.
+
+### Findings
+
+- **Prompting a frontier model wins by a wide margin.** Opus and Sonnet
+  with only the persona score 8.7 to 9.0, against 5.2 for the best
+  fine-tuned checkpoint, with no glitches or loops. The README claim
+  that fine-tuning beats prompting a frontier model for this voice does
+  not hold on this judge. Caveats: the judge is itself a Claude model,
+  so self-preference is possible (Sonnet scores close to Opus, which
+  suggests it is not the main effect), and the comparison ignores cost
+  and running locally, which are the fine-tune's real advantages.
+- **Against the same 8B model, fine-tuning helps a little.** Iter
+  1,000 wins 65% of blind pairs against prompted Llama, mainly on humor
+  and mode variety, but loses on coherence, glitches and loops.
+- **Iteration 1,000 is the best checkpoint, and the shipped 2,000 is
+  the worst.** Glitches climb from 12% at 200 to 58% at 2,000. That
+  supports the reading that the "4-bit quantisation" glitches are
+  largely overfitting. The 200-iteration minimum of validation loss is
+  not the best checkpoint either: 200 and 600 loop in about half of
+  their stories. The judge picks a middle point that loss does not show.
+- **Trained versus novel prompts:** iter 1,000 scores 5.52 on trained
+  prompts and 4.88 on novel ones, iter 2,000 4.68 and 4.12. Prompted
+  Llama is flat at 4.92.
+- **The prompt fix helps** by 0.3 to 0.4 overall on both checkpoints
+  tested.
+- **Next:** rm-scale should retrain at around 1,000 iterations, not
+  2,000, and judge the result against prompted Llama and Sonnet.
+  Before scaling, it is worth asking whether the goal is a local model
+  that beats prompted Llama (reachable) or one that matches a frontier
+  model (a long way off at 8B).
+
+### Process notes
+
+- Claude baselines first ran with a 1,200-token cap, which their
+  thinking tokens used up, so about 40% of stories were cut off and
+  scored as glitches (Opus 7.72). They were regenerated with an
+  8,192-token cap. The scores above are the regenerated ones.
+- Judge spend for this entry, including those reruns and the old-prompt
+  arms: about 790 calls, roughly $30 at list price. Claude story
+  generation was a few dollars more.
+
+### Artifacts
+
+- Stories: `data/sweeps/v11-2026-12-09/*.jsonl`; superseded runs in
+  `old-prompt/` and `truncated/` beside them
+- Scores: `data/judge/scores-c1e6b0dd4e.json` (and `.md`)
+- Old-prompt arms: `data/judge/scores-f96bfa4ee9.json`
+- Blind pairs: `data/judge/pairs-4add20132e.json`
+- Generator: `scripts/generate_samples.py`
