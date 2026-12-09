@@ -436,7 +436,8 @@ the persona, never the pillar chunks.
 │  data/sft/batches/{batch_id}.jsonl   (raw API results)              │
 │  data/sft/manifest.jsonl             (status + token + cost log)    │
 │                                                                     │
-│  merge: parse, validate JSON, dedup by instruction SHA-1,           │
+│  merge: parse, validate JSON, dedup on story text (exact + 5-gram   │
+│         Jaccard near-copies),                                       │
 │         90/10 split into mlx-lm chat format                         │
 │                               │                                     │
 │                               ▼                                     │
@@ -449,10 +450,10 @@ the persona, never the pillar chunks.
 │  ── sft stats  (pre-training inspection — run BEFORE train) ───     │
 │                                                                     │
 │  Joins raw batch results (custom_id → stimulus + angle) with the    │
-│  merged train+valid (survivorship after dedup) to surface:          │
-│   • overall dedup rate                                              │
-│   • per-stimulus and per-angle pair counts + kept fractions         │
-│     (angles producing low kept% are candidates to redesign)         │
+│  merged train+valid (survivorship after story dedup) to surface:    │
+│   • overall unique-story rate                                       │
+│   • per-stimulus and per-angle pair counts + unique fractions       │
+│     (angles producing low uniq% are candidates to redesign)         │
 │   • story token length distribution (p10/p50/p90/max)               │
 │   • persona-violation flags (substring scan for "olfactory plume",  │
 │     "I contemplated", etc.)                                         │
@@ -610,7 +611,8 @@ requests per invocation) prevents runaway spend; raise with
 
 `sft poll` checks batch status; downloaded results land in
 `data/sft/batches/batch-NNNN.jsonl`. `sft merge` parses every batch
-file, validates the JSON, dedupes by instruction hash, splits 90/10
+file, validates the JSON, drops exact and near-copy stories (word
+5-gram Jaccard ≥ 0.5 against an earlier story), splits 90/10
 into `data/sft/train.jsonl` + `data/sft/valid.jsonl` in mlx-lm chat
 format, and logs token totals + estimated USD cost.
 
@@ -620,11 +622,11 @@ raw batch results (which carry `custom_id → stimulus + angle`
 attribution) with the merged train+valid (which carries dedup
 survivorship), then prints:
 
-- Overall counts: raw, errored, invalid-JSON, generated-valid, kept,
+- Overall counts: raw, errored, invalid-JSON, generated-valid, unique stories,
   persona-violation totals.
-- Per-stimulus pair counts + kept fractions — exposes which stimuli
-  hit dedup hardest.
-- Per-(stimulus, angle) breakdown — angles producing low kept% are
+- Per-stimulus pair counts + unique fractions — exposes which stimuli
+  produce near-identical stories.
+- Per-(stimulus, angle) breakdown — angles producing low uniq% are
   candidates to redesign or drop in `config/stimuli.yaml`.
 - Story token length distribution (p10/p50/p90/max).
 - Persona-violation flags (substring scan for `"olfactory plume"`,

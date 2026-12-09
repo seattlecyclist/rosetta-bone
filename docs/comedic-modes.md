@@ -154,6 +154,14 @@ situation**, not just whether the situation is good or bad.
 The orthogonality is what makes a comedic-mode-spread corpus
 dedup-resilient *and* mode-balanced.
 
+> **Note (Dec 2026).** Until the story-text dedup fix, `sft merge`
+> deduplicated on a hash of the *instruction* Claude wrote, not the
+> story. The "collapse" described above was measured with that metric,
+> so it partly reflects how varied the instruction wording was. On the
+> v9 batch, the 54 stories dropped as duplicates had a median text
+> similarity of 0.04 to the story that was kept. The mode-spread design
+> may still be right; the dedup numbers just don't prove it.
+
 ## The corpus design rule
 
 For each of the 50 stimuli in `config/stimuli.yaml`:
