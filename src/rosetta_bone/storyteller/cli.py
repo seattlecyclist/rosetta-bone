@@ -346,6 +346,11 @@ def train_cmd(
         help="Override config batch_size. If unset, uses config and auto-clamps "
              "to the train-set size for small pilots.",
     ),
+    remote: bool = typer.Option(
+        False, "--remote/--local",
+        help="Run training on RunPod (--remote) or locally via mlx-lm (--local, default). "
+             "Remote requires [train.remote] config + RUNPOD_API_KEY + R2_* env vars.",
+    ),
     config_path: Path = typer.Option(Path("config/default.toml"), "--config"),
 ) -> None:
     import hashlib
@@ -394,26 +399,76 @@ def train_cmd(
     versioned_dir = adapter_root / timestamp
     adapter_root.mkdir(parents=True, exist_ok=True)
 
+    remote_info: dict | None = None
     started = time.monotonic()
-    res = train(
-        base_model=cfg.train.base_model,
-        train_data=train_path,
-        valid_data=valid_path,
-        adapter_dir=versioned_dir,
-        settings=lora_settings,
-        iters=iters, batch_size=effective,
-        learning_rate=cfg.train.learning_rate,
-    )
-    duration_s = time.monotonic() - started
+    mismatches: list[str]
+    if remote:
+        if cfg.train.remote is None:
+            typer.echo("No [train.remote] section in config; cannot use --remote.", err=True)
+            raise typer.Exit(code=2)
+        if lora_settings.mask_prompt:
+            typer.echo(
+                "train.mask_prompt is true, but the RunPod trainer always trains on "
+                "the whole conversation; set it false or train locally.", err=True,
+            )
+            raise typer.Exit(code=2)
+        from rosetta_bone.storyteller.train.remote.orchestrator import remote_train
+        hyperparams = {
+            "rank": lora_settings.rank,
+            "alpha": lora_settings.alpha,
+            "dropout": lora_settings.dropout,
+            "iters": iters,
+            "batch_size": effective,
+            "learning_rate": cfg.train.learning_rate,
+            "target_modules": list(lora_settings.target_modules),
+            "num_layers": lora_settings.num_layers,
+            "max_seq_length": lora_settings.max_seq_length,
+        }
+        result = remote_train(
+            remote_cfg=cfg.train.remote,
+            train_path=train_path, valid_path=valid_path,
+            adapter_dir=versioned_dir, hyperparams=hyperparams,
+        )
+        remote_info = {
+            "key": result.adapter_key,
+            "pod_id": result.pod_id,
+            "gpu_type": result.gpu_type,
+            "image": result.image,
+            "pod_seconds": round(result.pod_seconds, 2),
+            "short_circuit": result.short_circuit,
+        }
+        duration_s = time.monotonic() - started
+        # The converted adapter_config.json records only the LoRA shape
+        # (PEFT trains with its own optimiser and sequence handling), so
+        # check just those fields.
+        lora_fields = (
+            "lora_parameters.rank", "lora_parameters.scale",
+            "lora_parameters.dropout", "lora_parameters.keys", "num_layers",
+        )
+        mismatches = [
+            m for m in check_adapter_config(lora_settings, versioned_dir)
+            if m.split(":", 1)[0] in lora_fields
+        ]
+    else:
+        res = train(
+            base_model=cfg.train.base_model,
+            train_data=train_path,
+            valid_data=valid_path,
+            adapter_dir=versioned_dir,
+            settings=lora_settings,
+            iters=iters, batch_size=effective,
+            learning_rate=cfg.train.learning_rate,
+        )
+        duration_s = time.monotonic() - started
 
-    if res.returncode != 0:
-        # mlx-lm's own stderr already streamed live; nothing more to print.
-        raise typer.Exit(code=res.returncode)
+        if res.returncode != 0:
+            # mlx-lm's own stderr already streamed live; nothing more to print.
+            raise typer.Exit(code=res.returncode)
 
-    # mlx-lm writes the settings it really used to adapter_config.json.
-    # Compare with what we asked for so a silently ignored setting (the
-    # pre-rm-train-config bug) can't happen again unnoticed.
-    mismatches = check_adapter_config(lora_settings, versioned_dir)
+        # mlx-lm writes the settings it really used to adapter_config.json.
+        # Compare with what we asked for so a silently ignored setting (the
+        # pre-rm-train-config bug) can't happen again unnoticed.
+        mismatches = check_adapter_config(lora_settings, versioned_dir)
     for m in mismatches:
         typer.echo(f"WARNING: {m}", err=True)
 
@@ -483,6 +538,8 @@ def train_cmd(
         "mlx_lm_version": mlx_lm_version,
         "duration_seconds": round(duration_s, 2),
     }
+    if remote_info is not None:
+        metadata["remote"] = remote_info
     (versioned_dir / "metadata.json").write_text(json.dumps(metadata, indent=2))
 
     # Atomically swap the 'latest' symlink. Use a relative target so the

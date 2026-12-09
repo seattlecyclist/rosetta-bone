@@ -129,3 +129,65 @@ def test_train_rejects_bad_target_modules_before_training(tmp_path, monkeypatch,
     assert r.exit_code == 2
     assert "Bad [train] config" in r.output
     assert not called
+
+
+def _remote_cfg(tmp_path: Path, extra_train: str = "") -> Path:
+    cfg = _setup(
+        tmp_path,
+        targets='["q_proj", "gate_proj"]\ndropout = 0.05\nnum_layers = 4\n'
+                'max_seq_length = 512' + extra_train,
+    )
+    cfg.write_text(cfg.read_text().replace("[infer]", """[train.remote]
+base_model = "hf/m"
+image = "img"
+gpu_type = "gpu"
+bucket = "b"
+endpoint_url = "https://r2"
+pod_timeout_seconds = 60
+
+[infer]"""))
+    return cfg
+
+
+def test_train_remote_sends_lora_settings_from_config(tmp_path, monkeypatch):
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    from rosetta_bone.storyteller.train.remote import orchestrator
+
+    # sft.stats loads a tiktoken encoding at import time (a download);
+    # token counts are not what this test is about.
+    fake_stats = ModuleType("rosetta_bone.storyteller.sft.stats")
+    fake_stats.count_corpus_tokens = lambda _p: {"assistant": 1, "user": 1}
+    monkeypatch.setitem(sys.modules, "rosetta_bone.storyteller.sft.stats", fake_stats)
+    sent = {}
+
+    def fake_remote_train(*, remote_cfg, train_path, valid_path, adapter_dir, hyperparams):
+        sent.update(hyperparams)
+        adapter_dir.mkdir(parents=True, exist_ok=True)
+        # What peft_to_mlx writes for this adapter.
+        (adapter_dir / "adapter_config.json").write_text(json.dumps({
+            "fine_tune_type": "lora", "num_layers": 4,
+            "lora_parameters": {"rank": 4, "dropout": 0.05, "scale": 2.0,
+                                "keys": ["mlp.gate_proj", "self_attn.q_proj"]},
+        }))
+        return SimpleNamespace(adapter_key="k", pod_id="p", gpu_type="gpu", image="img",
+                               pod_seconds=1.0, short_circuit=False)
+
+    monkeypatch.setattr(orchestrator, "remote_train", fake_remote_train)
+    r = runner.invoke(app, ["train", "--remote", "--config", str(_remote_cfg(tmp_path))])
+    assert r.exit_code == 0, r.output
+    assert sent["target_modules"] == ["q_proj", "gate_proj"]
+    assert (sent["dropout"], sent["num_layers"], sent["max_seq_length"]) == (0.05, 4, 512)
+    assert (sent["rank"], sent["alpha"]) == (4, 8.0)
+    assert "WARNING" not in r.output
+    meta = json.loads((tmp_path / "adapters/t/latest/metadata.json").read_text())
+    assert meta["settings_match_mlx"] is True
+    assert meta["remote"]["key"] == "k"
+
+
+def test_train_remote_refuses_mask_prompt(tmp_path):
+    cfg = _remote_cfg(tmp_path, extra_train="\nmask_prompt = true")
+    r = runner.invoke(app, ["train", "--remote", "--config", str(cfg)])
+    assert r.exit_code == 2
+    assert "mask_prompt" in r.output
