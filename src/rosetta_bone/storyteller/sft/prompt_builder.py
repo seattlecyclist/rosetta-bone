@@ -55,6 +55,29 @@ Return JSON only, with this shape:
 """
 
 
+# The fine-tuned model sees exactly one user turn: the instruction. Training
+# and inference must use the same wording, so both go through
+# format_instruction(): `sft merge` rewrites Claude's free-form instruction to
+# it, and `generate` sends it at run time.
+FORM_LABELS: dict[str, str] = {
+    "diary": "diary entry",
+    "vignette": "vignette",
+    "short_story": "short story",
+}
+
+
+def format_instruction(stimulus: str, form: str = "diary") -> str:
+    """The canonical user turn for a (stimulus, form) pair.
+
+    Mirrors the shape Claude most often wrote for training pairs ("Write a
+    short story from a dog's point of view about ...").
+    """
+    label = FORM_LABELS.get(form, form.replace("_", " "))
+    article = "an" if label[:1].lower() in "aeiou" else "a"
+    scene = stimulus.strip().rstrip(".")
+    return f"Write {article} {label} from a dog's point of view about {scene}."
+
+
 def build_system_block(
     chunks: dict[Pillar, Chunk],
     *,

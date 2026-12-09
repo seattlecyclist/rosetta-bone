@@ -498,9 +498,10 @@ the persona, never the pillar chunks.
 │  Loads base model + LoRA into MLX (cached after first call in this  │
 │  process).                                                          │
 │                                                                     │
-│  Prompt template:                                                   │
-│    "Write a {form} entry from a dog's first-person sensory point    │
-│     of view about the following stimulus: {stimulus}."              │
+│  Prompt = format_instruction(stimulus, form), the same text merge   │
+│  writes as the training instruction:                                │
+│    "Write a {diary entry|short story|vignette} from a dog's         │
+│     point of view about {stimulus}."                                │
 │                                                                     │
 │  Streams tokens through mlx_lm.generate with the configured         │
 │  creative-writing sampler (temp=0.85, top-p=0.95) and a repetition  │
@@ -612,7 +613,10 @@ requests per invocation) prevents runaway spend; raise with
 `sft poll` checks batch status; downloaded results land in
 `data/sft/batches/batch-NNNN.jsonl`. `sft merge` parses every batch
 file, validates the JSON, drops exact and near-copy stories (word
-5-gram Jaccard ≥ 0.5 against an earlier story), splits 90/10
+5-gram Jaccard ≥ 0.5 against an earlier story), rewrites each
+instruction to the canonical `format_instruction(stimulus, form)` that
+inference also uses (pass `--stimuli` for non-default stimuli files,
+`--keep-claude-instructions` to opt out), splits 90/10
 into `data/sft/train.jsonl` + `data/sft/valid.jsonl` in mlx-lm chat
 format, and logs token totals + estimated USD cost.
 
@@ -657,8 +661,10 @@ verdict heuristics.
 ### 6. `generate` — inference
 
 Loads the base model + LoRA adapter once (cached for repeated calls)
-and renders a prompt like *"Write a diary entry from a dog's
-first-person sensory point of view about: a trip to the vet."* Output
+and renders a prompt like *"Write a diary entry from a dog's point of
+view about a trip to the vet."* This is the exact instruction text
+`sft merge` writes into the training data (both come from
+`format_instruction` in `sft/prompt_builder.py`). Output
 is sampled with creative-writing defaults (temp 0.85, top-p 0.95,
 repetition penalty 1.05). Also exposed as a Python API:
 

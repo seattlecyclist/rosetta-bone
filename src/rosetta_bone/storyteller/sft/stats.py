@@ -28,7 +28,7 @@ from typing import Any
 from rosetta_bone.common.chunking import count_tokens
 from rosetta_bone.common.jsonl import iter_jsonl
 from rosetta_bone.common.logging import get_logger
-from rosetta_bone.storyteller.sft.generate import _slug
+from rosetta_bone.storyteller.sft.generate import _custom_id_parts, _slug
 from rosetta_bone.storyteller.sft.merge import _hash_text, parse_assistant_json
 from rosetta_bone.storyteller.sft.persona import PERSONA_VIOLATIONS as _DEFAULT_VIOLATIONS
 from rosetta_bone.storyteller.sft.stimuli import Stimulus, load_stimuli
@@ -49,24 +49,6 @@ class _StimulusAccumulator:
     angle_breakdown: dict[str, dict[str, int]] = field(default_factory=dict)
     story_token_lengths: list[int] = field(default_factory=list)
     persona_violations: int = 0
-
-
-def _custom_id_parts(custom_id: str) -> tuple[str, str, int, int] | None:
-    """Parse `{phase}__{slug}__a{angle_idx}__v{var_idx}`.
-
-    Uses `rsplit("__", 3)` so a phase tag may itself contain `__` if a
-    future workflow needs it. Returns None on a malformed id.
-    """
-    parts = custom_id.rsplit("__", 3)
-    if len(parts) != 4:
-        return None
-    phase, slug, angle_marker, var_marker = parts
-    if not angle_marker.startswith("a") or not var_marker.startswith("v"):
-        return None
-    try:
-        return phase, slug, int(angle_marker[1:]), int(var_marker[1:])
-    except ValueError:
-        return None
 
 
 def _build_attribution_map(

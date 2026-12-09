@@ -307,6 +307,16 @@ def sft_stats_cmd(
 @sft_app.command("merge")
 def sft_merge(
     valid_fraction: float = typer.Option(0.1),
+    stimuli_path: Path | None = typer.Option(
+        Path("config/stimuli.yaml"), "--stimuli",
+        help="Stimuli YAML the batches were generated from. Instructions are "
+             "rewritten to the canonical template inference uses. Pass the "
+             "kids file for kids corpora.",
+    ),
+    keep_claude_instructions: bool = typer.Option(
+        False, "--keep-claude-instructions",
+        help="Keep the instruction text Claude wrote instead of the canonical one.",
+    ),
     config_path: Path = typer.Option(Path("config/default.toml"), "--config"),
 ) -> None:
     from rosetta_bone.storyteller.sft.merge import merge
@@ -317,8 +327,15 @@ def sft_merge(
         train_path=cfg.paths.sft_dir / "train.jsonl",
         valid_path=cfg.paths.sft_dir / "valid.jsonl",
         valid_fraction=valid_fraction,
+        stimuli_path=None if keep_claude_instructions else stimuli_path,
     )
     typer.echo(f"Kept {stats.kept}, deduped {stats.deduped}, dropped {stats.dropped_invalid}.")
+    if stats.unattributed:
+        typer.echo(
+            f"Warning: {stats.unattributed} kept pairs did not match a stimulus in "
+            f"{stimuli_path} and keep Claude's instruction text.",
+            err=True,
+        )
 
 
 @app.command("train")
