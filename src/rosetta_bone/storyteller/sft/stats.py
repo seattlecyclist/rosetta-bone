@@ -2,10 +2,10 @@
 
 Run after `sft merge`, before `train`. Joins the raw batch results
 (which carry custom_id -> stimulus+angle attribution) with the merged
-train+valid (which carries survivorship after dedup) to produce:
+train+valid (which carries survivorship after story dedup) to produce:
 
-  - Overall counts: raw, errored, invalid-JSON, kept-after-dedup
-  - Per-stimulus pair counts + dedup rates
+  - Overall counts: raw, errored, invalid-JSON, unique stories
+  - Per-stimulus pair counts + unique-story rates
   - Per-(stimulus, angle) breakdown so you can spot which angles
     aren't earning their keep
   - Story token-length distribution (p10/p50/p90/max)
@@ -29,7 +29,7 @@ from rosetta_bone.common.chunking import count_tokens
 from rosetta_bone.common.jsonl import iter_jsonl
 from rosetta_bone.common.logging import get_logger
 from rosetta_bone.storyteller.sft.generate import _slug
-from rosetta_bone.storyteller.sft.merge import _hash_instr, parse_assistant_json
+from rosetta_bone.storyteller.sft.merge import _hash_text, parse_assistant_json
 from rosetta_bone.storyteller.sft.persona import PERSONA_VIOLATIONS as _DEFAULT_VIOLATIONS
 from rosetta_bone.storyteller.sft.stimuli import Stimulus, load_stimuli
 
@@ -45,7 +45,7 @@ def _load_persona_violations(module: str) -> tuple[str, ...]:
 class _StimulusAccumulator:
     stimulus: str
     n_generated: int = 0
-    n_kept: int = 0
+    n_unique: int = 0
     angle_breakdown: dict[str, dict[str, int]] = field(default_factory=dict)
     story_token_lengths: list[int] = field(default_factory=list)
     persona_violations: int = 0
@@ -89,17 +89,17 @@ def _count_persona_violations(
     return sum(1 for marker in violations if marker.lower() in lowered)
 
 
-def _kept_instruction_hashes(*jsonl_paths: Path) -> set[str]:
-    """Load every train/valid record, return SHA-1s of the user (instruction) turns."""
+def _kept_story_hashes(*jsonl_paths: Path) -> set[str]:
+    """Load every train/valid record, return SHA-1s of the assistant (story) turns."""
     hashes: set[str] = set()
     for path in jsonl_paths:
         for row in iter_jsonl(path):
-            user_msg = next(
-                (m for m in row.get("messages", []) if m.get("role") == "user"),
+            story_msg = next(
+                (m for m in row.get("messages", []) if m.get("role") == "assistant"),
                 None,
             )
-            if user_msg:
-                hashes.add(_hash_instr(user_msg["content"]))
+            if story_msg:
+                hashes.add(_hash_text(story_msg["content"]))
     return hashes
 
 
@@ -166,7 +166,7 @@ def compute_stats(
     )
     stimuli = load_stimuli(stimuli_path)
     attribution = _build_attribution_map(stimuli)
-    kept_hashes = _kept_instruction_hashes(train_path, valid_path)
+    kept_hashes = _kept_story_hashes(train_path, valid_path)
 
     per_stim: dict[str, _StimulusAccumulator] = {}
     n_raw = 0
@@ -176,9 +176,10 @@ def compute_stats(
     all_story_tokens: list[int] = []
     total_persona_violations = 0
     # Walk in the same sorted-glob order merge.py uses so we can credit
-    # the FIRST occurrence of each unique instruction as kept; later
-    # duplicates count toward n_generated (visible in dedup rates) but
-    # are not counted toward n_kept.
+    # the FIRST occurrence of each unique story as kept; later exact
+    # copies count toward n_generated but not n_unique. Near-copies that
+    # merge dropped are simply absent from train/valid, so their hash is
+    # not in kept_hashes.
     seen_hashes: set[str] = set()
 
     for batch_file in sorted(batches_dir.glob("*.jsonl")):
@@ -207,17 +208,17 @@ def compute_stats(
             )
             ss.n_generated += 1
             ab = ss.angle_breakdown.setdefault(
-                angle, {"n_generated": 0, "n_kept": 0},
+                angle, {"n_generated": 0, "n_unique": 0},
             )
             ab["n_generated"] += 1
 
-            h = _hash_instr(parsed["instruction"])
+            h = _hash_text(parsed["story"])
             first_occurrence = h not in seen_hashes
             seen_hashes.add(h)
             kept_by_merge = first_occurrence and h in kept_hashes
             if kept_by_merge:
-                ss.n_kept += 1
-                ab["n_kept"] += 1
+                ss.n_unique += 1
+                ab["n_unique"] += 1
                 tokens = count_tokens(parsed["story"])
                 ss.story_token_lengths.append(tokens)
                 all_story_tokens.append(tokens)
@@ -226,7 +227,7 @@ def compute_stats(
                 total_persona_violations += n_violations
 
     n_generated_valid = sum(s.n_generated for s in per_stim.values())
-    n_kept = sum(s.n_kept for s in per_stim.values())
+    n_unique = sum(s.n_unique for s in per_stim.values())
 
     train_tokens = count_corpus_tokens(train_path)
     valid_tokens = count_corpus_tokens(valid_path)
@@ -238,8 +239,8 @@ def compute_stats(
             "n_invalid_json": n_invalid_json,
             "n_unattributed": n_unattributed,
             "n_generated_valid": n_generated_valid,
-            "n_kept": n_kept,
-            "kept_fraction": (n_kept / n_generated_valid) if n_generated_valid else 0.0,
+            "n_unique": n_unique,
+            "unique_fraction": (n_unique / n_generated_valid) if n_generated_valid else 0.0,
             "total_persona_violations": total_persona_violations,
         },
         "corpus_tokens": {
@@ -252,8 +253,8 @@ def compute_stats(
             {
                 "stimulus": s.stimulus,
                 "n_generated": s.n_generated,
-                "n_kept": s.n_kept,
-                "kept_fraction": (s.n_kept / s.n_generated) if s.n_generated else 0.0,
+                "n_unique": s.n_unique,
+                "unique_fraction": (s.n_unique / s.n_generated) if s.n_generated else 0.0,
                 "story_tokens_p50": (
                     int(statistics.median(s.story_token_lengths))
                     if s.story_token_lengths else 0
@@ -263,9 +264,9 @@ def compute_stats(
                     {
                         "angle": angle,
                         "n_generated": ab["n_generated"],
-                        "n_kept": ab["n_kept"],
-                        "kept_fraction": (
-                            (ab["n_kept"] / ab["n_generated"])
+                        "n_unique": ab["n_unique"],
+                        "unique_fraction": (
+                            (ab["n_unique"] / ab["n_generated"])
                             if ab["n_generated"] else 0.0
                         ),
                     }
@@ -290,13 +291,13 @@ def format_stats_table(stats: dict[str, Any]) -> str:
     lines.append(f"  unattributed:         {s['n_unattributed']}")
     lines.append(f"  generated + valid:    {s['n_generated_valid']}")
     lines.append(
-        f"  kept after dedup:     {s['n_kept']}  "
-        f"({int(s['kept_fraction'] * 100)}%)"
+        f"  unique stories:       {s['n_unique']}  "
+        f"({int(s['unique_fraction'] * 100)}%)"
     )
     lines.append(f"  persona violations:   {s['total_persona_violations']}")
     lines.append("")
 
-    lines.append("STORY LENGTH (tokens, kept pairs only)")
+    lines.append("STORY LENGTH (tokens, unique stories only)")
     lines.append(
         f"  p10={t['p10']}  p50={t['p50']}  p90={t['p90']}  max={t['max']}"
     )
@@ -321,27 +322,27 @@ def format_stats_table(stats: dict[str, Any]) -> str:
 
     lines.append("PER-STIMULUS")
     lines.append(
-        f"  {'stimulus':40s} {'gen':>4s} {'kept':>5s} "
+        f"  {'stimulus':40s} {'gen':>4s} {'uniq':>5s} "
         f"{'pct':>4s} {'p50tok':>7s} {'viol':>4s}"
     )
     for ps in stats["per_stimulus"]:
-        pct = f"{int(ps['kept_fraction'] * 100)}%"
+        pct = f"{int(ps['unique_fraction'] * 100)}%"
         lines.append(
             f"  {ps['stimulus'][:40]:40s} "
-            f"{ps['n_generated']:>4d} {ps['n_kept']:>5d} "
+            f"{ps['n_generated']:>4d} {ps['n_unique']:>5d} "
             f"{pct:>4s} {ps['story_tokens_p50']:>7d} "
             f"{ps['persona_violations']:>4d}"
         )
     lines.append("")
 
     lines.append(
-        "PER-ANGLE  (low kept% = angle producing duplicates; redesign or drop)"
+        "PER-ANGLE  (low uniq% = angle producing near-identical stories; redesign or drop)"
     )
     for ps in stats["per_stimulus"]:
         for a in ps["angles"]:
-            pct = f"{int(a['kept_fraction'] * 100)}%"
+            pct = f"{int(a['unique_fraction'] * 100)}%"
             lines.append(
-                f"  [{pct:>4s} kept] {ps['stimulus'][:30]:30s} "
+                f"  [{pct:>4s} uniq] {ps['stimulus'][:30]:30s} "
                 f":: {a['angle'][:55]}"
             )
     return "\n".join(lines)

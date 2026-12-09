@@ -8,7 +8,7 @@ from typer.testing import CliRunner
 
 from rosetta_bone.common.jsonl import write_all
 from rosetta_bone.storyteller.cli import app
-from rosetta_bone.storyteller.sft.merge import _hash_instr
+from rosetta_bone.storyteller.sft.merge import _hash_text
 from rosetta_bone.storyteller.sft.stats import (
     _build_attribution_map,
     _count_persona_violations,
@@ -97,15 +97,15 @@ def _seed_corpus(tmp_path: Path) -> dict[str, Path]:
 
     batches_dir = tmp_path / "batches"
     batches_dir.mkdir()
-    # 4 generated, of which 3 will survive dedup (one is exact duplicate
-    # of another, one is errored, one is invalid JSON).
+    # 5 raw rows: 2 unique stories survive (one row repeats a story under a
+    # different instruction, one is errored, one is invalid JSON).
     write_all(batches_dir / "b1.jsonl", [
         # Kept pair
         {"custom_id": "p__the-vet__a0__v0", "type": "succeeded",
          "text": json.dumps({"instruction": "I1 anxious", "story": "S1 anxious story"})},
-        # Duplicate instruction (same hash) - merge will dedupe
+        # Same story text as the first row - merge will dedupe
         {"custom_id": "p__the-vet__a0__v1", "type": "succeeded",
-         "text": json.dumps({"instruction": "I1 anxious", "story": "S1b"})},
+         "text": json.dumps({"instruction": "I1b anxious", "story": "S1 anxious story"})},
         # Different angle, kept
         {"custom_id": "p__the-vet__a1__v0", "type": "succeeded",
          "text": json.dumps({"instruction": "I2 treat", "story": "S2 treat story"})},
@@ -149,21 +149,21 @@ def test_compute_stats_summary_and_per_stimulus(tmp_path: Path):
     assert s["n_errored"] == 1
     assert s["n_invalid_json"] == 1
     assert s["n_generated_valid"] == 3   # 5 - 1 errored - 1 invalid
-    assert s["n_kept"] == 2              # I1 dup got deduped at merge
+    assert s["n_unique"] == 2            # repeated S1 story got deduped at merge
 
     ps = stats["per_stimulus"]
     assert len(ps) == 1
     vet = ps[0]
     assert vet["stimulus"] == "the vet"
     assert vet["n_generated"] == 3
-    assert vet["n_kept"] == 2
+    assert vet["n_unique"] == 2
 
-    # Per-angle: a0 had 2 generated, 1 kept (dup dropped); a1 had 1, 1 kept.
+    # Per-angle: a0 had 2 generated, 1 unique (dup dropped); a1 had 1, 1 unique.
     angles_by_text = {a["angle"]: a for a in vet["angles"]}
     assert angles_by_text["anxious"]["n_generated"] == 2
-    assert angles_by_text["anxious"]["n_kept"] == 1
+    assert angles_by_text["anxious"]["n_unique"] == 1
     assert angles_by_text["treat"]["n_generated"] == 1
-    assert angles_by_text["treat"]["n_kept"] == 1
+    assert angles_by_text["treat"]["n_unique"] == 1
 
 
 def test_count_corpus_tokens_sums_both_turns(tmp_path: Path):
@@ -240,13 +240,39 @@ def test_sft_help_lists_stats_subcommand():
 
 
 def test_kept_hashes_uses_same_normalization_as_merge():
-    """The stats joiner must use merge's _hash_instr so the
+    """The stats joiner must use merge's _hash_text so the
     kept-vs-not bookkeeping matches what actually got written
     to train/valid."""
-    # The instruction text from the batch has trailing whitespace
-    # that merge.py normalizes away. Stats must do the same.
-    raw_instruction = "  I am an instruction  "
-    normalized_hash = _hash_instr(raw_instruction)
-    # If anyone changes _hash_instr's normalization, this test
+    # If anyone changes _hash_text's normalization, this test
     # will fail and stats will drift from merge.
-    assert normalized_hash == _hash_instr("I am an instruction")
+    assert _hash_text("  I am a story  ") == _hash_text("i am a STORY")
+
+
+def test_compute_stats_agrees_with_merge_on_shared_instructions(tmp_path: Path):
+    """End to end: stories sharing an instruction are counted as unique."""
+    from rosetta_bone.storyteller.sft.merge import merge
+
+    stim_path = tmp_path / "stimuli.yaml"
+    stim_path.write_text(yaml.safe_dump([
+        {"prompt": "the vet", "embed_queries": ["anxious"],
+         "variations_per_query": 3, "form": "diary"},
+    ]))
+    batches_dir = tmp_path / "batches"
+    batches_dir.mkdir()
+    same = "Write a short story from a dog's point of view about the vet."
+    write_all(batches_dir / "b1.jsonl", [
+        {"custom_id": f"p__the-vet__a0__v{i}", "type": "succeeded",
+         "text": json.dumps({"instruction": same, "story": st})}
+        for i, st in enumerate([
+            "The table is cold. I am brave. I am not brave.",
+            "I smelled the other dogs on the floor and decided to be a rug.",
+            "The table is cold. I am brave. I am not brave.",
+        ])
+    ])
+    train_p, valid_p = tmp_path / "train.jsonl", tmp_path / "valid.jsonl"
+    m = merge(batches_dir=batches_dir, train_path=train_p, valid_path=valid_p)
+    stats = compute_stats(batches_dir=batches_dir, train_path=train_p,
+                          valid_path=valid_p, stimuli_path=stim_path)
+    assert m.kept == 2
+    assert stats["summary"]["n_unique"] == 2
+    assert stats["summary"]["n_generated_valid"] == 3
