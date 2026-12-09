@@ -462,3 +462,37 @@ def test_estimate_cost_batch_is_half():
     assert full is not None and 1.0 < full < 4.0
     assert abs(estimate_cost("claude-opus-5-5", 100, batch=True) * 2 - full) < 1e-9
     assert estimate_cost("unknown-model", 1) is None
+
+
+def test_direct_calls_warm_the_cache_with_one_call_first(tmp_path):
+    import threading
+    import time as _time
+
+    class Tracking(FakeClient):
+        def __init__(self):
+            super().__init__()
+            self.lock = threading.Lock()
+            self.in_flight = 0
+            self.overlap_on_first = None
+
+        def create(self, **kw):
+            with self.lock:
+                self.in_flight += 1
+                first = not self.calls
+                if first:
+                    self.overlap_on_first = False
+            _time.sleep(0.02)
+            with self.lock:
+                if first and self.in_flight > 1:
+                    self.overlap_on_first = True
+                self.in_flight -= 1
+            return super().create(**kw)
+
+    f = tmp_path / "s.jsonl"
+    f.write_text("\n".join(json.dumps({"prompt": "moon", "story": f"SCORE{i} s{i}",
+                                       "sample": i}) for i in range(5)))
+    client = Tracking()
+    Judge(client, persona="P", cache_path=tmp_path / "v.jsonl").score_all(
+        load_stories([f"x={f}"]), workers=4)
+    assert len(client.calls) == 5
+    assert client.overlap_on_first is False

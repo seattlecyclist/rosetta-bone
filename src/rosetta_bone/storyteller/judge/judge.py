@@ -50,9 +50,9 @@ DEFAULT_EFFORT = "medium"
 
 # Typical tokens per call, for the dry-run estimate only: the rubric and
 # persona (a cached system prompt), the story, and verdict + thinking out.
-# Real numbers are recorded per verdict under "usage"; replace these once
-# a few runs have them.
-_EST_SYSTEM, _EST_STORY, _EST_OUT = 2800, 700, 1200
+# Measured on 15 Opus 5.5 score calls at effort medium (2026-12-09):
+# ~4,430 cached system tokens, ~580 story tokens, 320-440 output tokens.
+_EST_SYSTEM, _EST_STORY, _EST_OUT = 4400, 600, 450
 # Message Batches accept up to 100,000 requests; stay well under it.
 _BATCH_CHUNK = 5000
 
@@ -386,8 +386,15 @@ class Judge:
             return
         if not jobs:
             return
+        # One call first, so the system prompt is in the cache before the
+        # parallel calls start; otherwise each worker pays to write it.
+        first, rest = jobs[0], jobs[1:]
+        self._guarded(first.label, lambda: self._call(first))
+        if not rest:
+            _log.info("judge_progress", done=1, total=1)
+            return
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-            futs = {pool.submit(self._call, j): j.label for j in jobs}
+            futs = {pool.submit(self._call, j): j.label for j in rest}
             for i, fut in enumerate(as_completed(futs), 1):
                 label = futs[fut]
                 try:
@@ -398,6 +405,13 @@ class Judge:
                     _log.warning("judge_call_failed", job=label, error=str(exc))
                 if i % 10 == 0 or i == len(futs):
                     _log.info("judge_progress", done=i, total=len(futs))
+
+    def _guarded(self, label: str, fn: Callable[[], Any]) -> None:
+        try:
+            fn()
+        except Exception as exc:  # keep going; report at the end
+            self.usage.failures.append(f"{label}: {exc}")
+            _log.warning("judge_call_failed", job=label, error=str(exc))
 
     def pending_scores(self, stories: list[Story], repeats: int) -> int:
         return sum(1 for s in stories for r in range(repeats)

@@ -152,14 +152,16 @@ Every verdict row in the cache records the tokens the call used
 (`usage`) and whether it was a batch call (`batch`). At the end of a run
 the command prints the tokens and the dollar cost at list price.
 
-`--dry-run` prints an estimate from typical token counts (about 2,800
-cached system-prompt tokens, 700 story tokens and 1,200 output tokens
-per call). With Opus 5.5 that is about $0.027 per call one by one and
-$0.014 in a batch. Scoring 10 prompts x 5 samples for 6 systems is 300
-calls, about $4 in a batch; a both-orders comparison of two systems is
-100 calls. Output tokens (the verdict and the judge's thinking) are
-most of the bill. The rubric and persona are a cached system prompt,
-read at 5% of the input price.
+`--dry-run` prints an estimate from token counts measured on
+2026-12-09 (Opus 5.5, effort medium): about 4,400 cached system-prompt
+tokens, 600 story tokens and 320 to 440 output tokens per score call.
+That is about $0.012 per call one by one and $0.006 in a batch. Scoring
+10 prompts x 5 samples for one system is about $0.30 in a batch; a
+both-orders comparison of two systems (100 calls, two stories each) is
+about $0.70. The rubric and persona are a cached system prompt, read
+at 5% of the input price. With `--no-batch`, the first call runs alone
+so the parallel calls after it read that cache instead of each writing
+it.
 
 Prices live in `src/rosetta_bone/storyteller/sft/cost.py`, checked
 against https://platform.claude.com/docs/en/about-claude/pricing.
